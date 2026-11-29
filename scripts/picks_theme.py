@@ -347,3 +347,8 @@ LOGO_CSS = """
 @media (max-width:420px){.tm{max-width:42%}.lg{width:58%}}
 """
 PAGE_CSS += LOGO_CSS
+
+
+import matchup_context  # noqa: E402
+
+PAGE_CSS += matchup_context.CTX_CSS

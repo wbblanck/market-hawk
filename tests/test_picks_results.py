@@ -77,3 +77,37 @@ def test_logos_cover_every_team_and_aliases():
     assert picks_theme.logo("XXX") == ""
     m = picks_theme.matchup("ATL", "MIN", "away")
     assert m.count('class="tm lean"') == 1 and "Model leans" in m
+
+
+def _fake_pbp():
+    import numpy as np
+    import pandas as pd
+    rng = np.random.default_rng(1)
+    teams = [f"T{i:02d}" for i in range(32)]
+    rows = []
+    for gi in range(32):
+        a, h = teams[gi], teams[(gi + 1) % 32]
+        for k in range(120):
+            off, dfn = (a, h) if k % 2 else (h, a)
+            is_pass = rng.random() < .6
+            rows.append(dict(game_id=f"g{gi}", game_date=pd.Timestamp("2026-10-04") + pd.Timedelta(days=gi % 7), posteam=off, defteam=dfn,
+                             **{"pass": float(is_pass), "rush": float(not is_pass)}, epa=rng.normal(0, 1), success=float(rng.random() < .45),
+                             qb_dropback=float(is_pass), yards_gained=float(rng.integers(-3, 25)), pass_attempt=float(is_pass),
+                             rush_attempt=float(not is_pass), down=float(rng.integers(1, 5)), third_down_converted=float(rng.random() < .4),
+                             third_down_failed=float(rng.random() < .3), special=0.0, fixed_drive=float(k // 10),
+                             fixed_drive_result="Touchdown" if rng.random() < .2 else "Punt", passer_player_id=f"p{off}",
+                             passer_player_name=f"QB {off}", sack=0.0))
+    return pd.DataFrame(rows)
+
+
+def test_matchup_context_block_ranks_and_is_labelled_not_used():
+    import matchup_context as mc
+    import pandas as pd
+    ctx = mc.Context(_fake_pbp())
+    h = ctx.for_game("T00", "T01", pd.Timestamp("2026-11-29T18:00:00Z"))
+    assert "not used by the model" in h and "T00 offence" in h and "T01 defence" in h and 'class="rk' in h
+    t = mc.tables(_fake_pbp(), pd.Timestamp("2026-10-06"))
+    assert t["off"]["epa_play"].notna().sum() >= 1
+    # games on or after the cutoff are excluded
+    assert t["games"] < mc.tables(_fake_pbp(), pd.Timestamp("2026-11-01"))["games"]
+    assert mc.Context(None).for_game("A", "B", pd.Timestamp("2026-11-29T18:00:00Z")) == ""

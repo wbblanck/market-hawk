@@ -148,6 +148,9 @@ def _drv(ex: dict | None, which: str, sign: float) -> str:
     return f"{n.split(' (')[0].lower()} ({abs(v):.1f} points)"
 
 
+CTX = None  # a matchup_context.Context, set by the page builders; when None the context line is skipped
+
+
 def missed_html(b: dict, r: dict) -> str:
     """Plain-language note on a lost paper bet: what happened, who was closer, and how much to read into it."""
     h, a = r["home"], r["away"]
@@ -177,6 +180,10 @@ def missed_html(b: dict, r: dict) -> str:
         d = _drv(ex, "margin", 1 if pick_home else -1)
         if d:
             lines.append(f"The biggest reason the model liked {team} was {d}.")
+    if CTX is not None:
+        c = CTX.summary(a, h, pd.Timestamp(r["kick"]))
+        if c:
+            lines.append(c)
     if p:
         lines.append(f"The model gave this bet {p * 100:.0f}% to win, so it loses about {round((1 - p) * 10)} times in 10 even when the model is right. One loss is not a verdict.")
     return '<details class="missed"><summary>What the model missed</summary>' + "".join(f"<p>{html.escape(x)}</p>" for x in lines) + "</details>"

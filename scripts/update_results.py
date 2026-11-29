@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import pandas as pd
 
+import matchup_context
 import picks_results as pr
 from nfl_market.data.games import download_games
 
@@ -61,7 +62,9 @@ def main(argv=None) -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--picks-dir", default="/mnt/project-files/market-hawk/picks")
     a = ap.parse_args(argv)
-    page, n = update(strip_wrapper(Path(a.page).read_text()), a.picks_dir, pd.Timestamp.now(tz="UTC"))
+    now = pd.Timestamp.now(tz="UTC")
+    pr.CTX = matchup_context.Context(matchup_context.load_pbp(now.year if now.month >= 3 else now.year - 1))
+    page, n = update(strip_wrapper(Path(a.page).read_text()), a.picks_dir, now)
     Path(a.out).write_text(page)
     print(f"wrote {a.out}: {n} finished games graded")
     return 0
