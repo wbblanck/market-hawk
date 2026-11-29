@@ -1,0 +1,65 @@
+"""Refresh only the Results section (and the "Final" tags) of the published picks page.
+
+Fast path for use after games finish: no model refit, no odds. Reads the page HTML (as saved by
+the Artifact tool), recomputes results from the slate JSON ledger plus nflverse final scores,
+and writes the page back out. Paper bets only.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import pandas as pd
+
+import picks_results as pr
+from nfl_market.data.games import download_games
+
+
+def strip_wrapper(h: str) -> str:
+    """The Artifact tool saves a skeleton page around ours; keep only our document."""
+    i = h.find("<!doctype html>", 10)
+    return h[i:] if i > 0 else h
+
+
+def update(page: str, picks_dir: str, now: pd.Timestamp) -> tuple[str, int]:
+    scores = pd.read_csv(download_games(refresh=True))
+    rows = pr.grade(pr.load_ledger(picks_dir), scores)
+    stamp = now.astimezone(ZoneInfo("America/New_York")).strftime("%a %b %-d at %-I:%M %p ET")
+    section = pr.results_html(rows, stamp)
+    if pr.RESULTS_START in page:
+        page = re.sub(re.escape(pr.RESULTS_START) + ".*?" + re.escape(pr.RESULTS_END), lambda m: section, page, flags=re.S)
+    else:  # first time on an older page: put it before the table
+        page = page.replace('<div class="tbl">', section + '\n<div class="tbl">', 1)
+        if ".rcard" not in page:
+            page = page.replace("</style>", pr.RESULTS_CSS + "</style>", 1)
+    finals = {r["id"]: pr.final_span(r) for r in rows}
+
+    def tag(m):
+        gid = m.group(1)
+        return f'<span class="final" data-game="{gid}">{"Final: " + finals[gid] if gid in finals else ""}</span>'
+
+    page = re.sub(r'<span class="final" data-game="([^"]+)">[^<]*</span>', tag, page)
+    return page, len(rows)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--page", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--picks-dir", default="/mnt/project-files/market-hawk/picks")
+    a = ap.parse_args(argv)
+    page, n = update(strip_wrapper(Path(a.page).read_text()), a.picks_dir, pd.Timestamp.now(tz="UTC"))
+    Path(a.out).write_text(page)
+    print(f"wrote {a.out}: {n} finished games graded")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
