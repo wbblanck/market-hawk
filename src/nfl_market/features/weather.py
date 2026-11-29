@@ -18,7 +18,7 @@ Two sources, chosen per row:
   ``nfl_market.data.nflverse_ext``. Outdoor games without a record are NaN (median-imputed with an indicator).
   Recorded weather is observed at the game, so walk-forward test rows that use it are optimistic.
 * **Live predictions: the stadium forecast** (``nfl_market.data.weather.game_forecasts``), averaged over
-  kickoff .. kickoff + 2 h; rain/snow = forecast precipitation >= 1.0 mm. Pass it with
+  kickoff .. kickoff + 3 h (the whole game); rain/snow = forecast precipitation >= 1.0 mm. Pass it with
   ``WeatherFeatures(forecasts=...)`` / ``ridge_v3(forecasts=...)``; it overrides the recorded value for those
   games. An outdoor game with neither is NaN.
 

@@ -273,6 +273,27 @@ def heat_table(games_out: list[dict]) -> str:
             '<thead><tr><th>Game</th><th>Spread gap</th><th>Total gap</th><th>Paper edge</th></tr></thead><tbody>' + "".join(body) + "</tbody></table></div>")
 
 
+def add_weather_unders(games_out: list[dict], forecasts: pd.DataFrame | None, now: pd.Timestamp) -> int:
+    """Research tracker (Will, 2026-11-29): a 1-unit paper under on each game the bad-weather rule flags.
+
+    Kept apart from the model's bets (``wx_under``, its own record in Results). Backtest 2018-2024: 141-92-2
+    (docs/results/experiments/weather_under_rule.md). Not recorded inside 15 minutes of kickoff.
+    """
+    if forecasts is None or forecasts.empty or "bad_weather" not in forecasts:
+        return 0
+    bad = set(forecasts.loc[forecasts["bad_weather"].astype(bool), "game_id"])
+    n = 0
+    for g in games_out:
+        if g["id"] not in bad or now >= pd.Timestamp(g["kick"]) - pd.Timedelta(minutes=15) or g.get("wx_under"):
+            continue
+        u = [c for c in g.get("cand", []) if c["market"] == "total" and c["sel"] == "under"
+             and c["line"] is not None and np.isclose(c["line"], g["mkt_total"])]
+        if u:
+            g["wx_under"] = dict(market="total", sel="under", line=g["mkt_total"], odds=u[0]["odds"], stake=1.0)
+            n += 1
+    return n
+
+
 def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: str = "", ctx=None) -> str:
     now = pd.Timestamp.now(tz="UTC")
     sc_path = ROOT / "docs" / "results" / "step3_walkforward.md"
@@ -294,6 +315,10 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
             f'<div class="bet"><span class="pick">{html.escape(pick_text(b["market"], b["sel"], b["line"], g))}</span> '
             f'<span class="odds">{odds(b["odds"])}</span>'
             f'<span class="meta">Model {b["p"]*100:.1f}% to win · paper edge {b["ev"]*100:+.1f}% · 1 unit</span></div>' for b in g["bets"])
+        wu = g.get("wx_under")
+        wxu = (f'<div class="bet"><span class="pick">Under {wu["line"]:g}</span> <span class="odds">{odds(wu["odds"])}</span>'
+               '<span class="meta">Weather under: bad-weather forecast, tracked separately from the model · 1 unit</span></div>'
+               if wu else "")
         if not bets and started:
             top = sorted(g["cand"], key=lambda z: -z["ev"])[:2]
             lean = "; ".join(f'{pick_text(c["market"], c["sel"], c["line"], g)} {odds(c["odds"])} (edge {c["ev"]*100:+.0f}%)' for c in top)
@@ -325,7 +350,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
             f'<span class="final" data-game="{g["id"]}"></span>'
             f'<div class="mk"><div class="name">Spread</div>{picks_theme.strip("spread", mdl_m, mkt_m, None, g["away"], g["home"])}<div class="vals">{spread_vals}</div></div>'
             f'<div class="mk"><div class="name">Total points</div>{picks_theme.strip("total", g["fair_total"], g["mkt_total"])}<div class="vals">{total_vals}</div></div>'
-            f'<div class="bets">{bets}</div>{why}</article>')
+            f'<div class="bets">{bets}{wxu}</div>{why}</article>')
     chips = '<button class="chip" type="button" data-day="all" aria-pressed="true">All games</button>' + "".join(
         f'<button class="chip" type="button" data-day="{d}" aria-pressed="false">{d}</button>' for d in days)
     heat = heat_table(games_out)
@@ -390,6 +415,7 @@ def main(argv=None) -> int:
     fc_path = Path(a.db).with_name("weather_forecasts.csv")
     forecasts = pd.read_csv(fc_path) if fc_path.exists() else None
     explain = explain_all(games_out, now, forecasts)
+    n_wx = add_weather_unders(games_out, forecasts, now)
     stamp = f"Updated {now.astimezone(ET).strftime('%a %b %-d at %-I:%M %p ET')}."
     if a.json:
         Path(a.json).write_text(json.dumps([dict(g, explain=explain.get(g["id"])) for g in games_out], indent=1, default=str))
@@ -397,7 +423,8 @@ def main(argv=None) -> int:
     picks_results.CTX = ctx
     results = results_for(a.picks_dir, stamp)
     Path(a.out).write_text(build(games_out, explain, stamp, results, ctx))
-    print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out)} paper bets")
+    print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out)} paper bets, "
+          f"{n_wx} weather unders")
     return 0
 
 

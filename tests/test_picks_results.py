@@ -111,3 +111,31 @@ def test_matchup_context_block_ranks_and_is_labelled_not_used():
     # games on or after the cutoff are excluded
     assert t["games"] < mc.tables(_fake_pbp(), pd.Timestamp("2026-11-01"))["games"]
     assert mc.Context(None).for_game("A", "B", pd.Timestamp("2026-11-29T18:00:00Z")) == ""
+
+
+def test_weather_under_is_graded_separately(tmp_path):
+    g = _game([dict(market="total", sel="over", line=41.5, odds=-110, p=0.6, ev=0.1, stake=1.0)])
+    g["wx_under"] = dict(market="total", sel="under", line=41.5, odds=-105, stake=1.0)
+    (tmp_path / "a.json").write_text(json.dumps([g]))
+    ts = pd.Timestamp("2026-11-29T10:00:00Z").timestamp()
+    os.utime(tmp_path / "a.json", (ts, ts))
+    led = pr.load_ledger(tmp_path)
+    scores = pd.DataFrame([dict(game_id="2026_12_AAA_BBB", home_score=20.0, away_score=17.0)])
+    (row,) = pr.grade(led, scores)
+    assert row["graded_wx"]["result"] == "win" and round(row["graded_wx"]["pnl"], 3) == round(100 / 105, 3)
+    s = pr.summary([row])
+    assert (s["w"], s["l"]) == (0, 1)  # the model's record excludes the weather under
+    h = pr.results_html([row], "Updated now.")
+    assert "Weather unders" in h and "1-0-0" in h
+
+
+def test_add_weather_unders_only_flagged_future_games():
+    _s = importlib.util.spec_from_file_location("build_picks_page", Path(__file__).resolve().parents[1] / "scripts" / "build_picks_page.py")
+    bp = importlib.util.module_from_spec(_s)
+    _s.loader.exec_module(bp)
+    cand = [dict(market="total", sel="under", line=41.5, odds=-108, p=0.4, ev=-0.1)]
+    gs = [dict(_game([], gid=i, kick=k), cand=cand) for i, k in
+          [("A", "2026-11-30T01:20:00+00:00"), ("B", "2026-11-30T01:20:00+00:00"), ("C", "2026-11-29T18:05:00+00:00")]]
+    fc = pd.DataFrame({"game_id": ["A", "B", "C"], "bad_weather": [True, False, True]})
+    n = bp.add_weather_unders(gs, fc, pd.Timestamp("2026-11-29T18:00:00Z"))
+    assert n == 1 and gs[0]["wx_under"]["odds"] == -108 and "wx_under" not in gs[1] and "wx_under" not in gs[2]

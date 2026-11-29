@@ -6,9 +6,10 @@ coordinates (``nfl_market.data.stadiums``). Only outdoor stadiums are looked up:
 blocked. A blank roof (seen for some 2026 games) counts as outdoor only if the stadium is in ``STADIUMS``,
 which lists outdoor stadiums only.
 
-The forecast for a game is averaged over the hours kickoff .. kickoff + 2 h (``FC_HOURS`` = 3 hourly values):
+The forecast for a game is averaged over the hours kickoff .. kickoff + 3 h (``FC_HOURS`` = 4 hourly values, about the whole game; 3 until
+2026-11-29, see docs/results/experiments/weather_guard_window.md):
 mean wind (mph), mean temperature (F) and summed precipitation (mm). This matches the day-ahead forecast
-features of ``scripts/experiments/weather_backtest.py --forecast``.
+features of ``scripts/experiments/weather_backtest.py --forecast --fc-hours 4``.
 
 Bad-weather guard (proposal of 2026-11-29, Will asked for it; thresholds fixed before any forward use):
 an outdoor game is ``bad_weather`` when forecast wind >= ``WIND_MPH`` (15) or forecast precipitation over the
@@ -35,7 +36,7 @@ from nfl_market.data.stadiums import STADIUMS
 
 FORECAST_API = "https://api.open-meteo.com/v1/forecast"
 HOURLY = ("wind_speed_10m", "temperature_2m", "precipitation")
-FC_HOURS = 3
+FC_HOURS = 4
 WIND_MPH = 15.0
 PRECIP_MM = 1.0
 FORECAST_COLUMNS = ("game_id", "stadium_id", "outdoor", "fc_wind_mph", "fc_temp_f", "fc_precip_mm",
@@ -57,7 +58,7 @@ def _hourly_frame(payload: dict) -> pd.DataFrame:
 
 
 def window(payload: dict, kickoff_utc) -> tuple[float, float, float] | None:
-    """(mean wind mph, mean temp F, summed precip mm) over kickoff .. kickoff + 2 h, or None if incomplete."""
+    """(mean wind mph, mean temp F, summed precip mm) over kickoff .. kickoff + 3 h, or None if incomplete."""
     h = _hourly_frame(payload)
     k = pd.Timestamp(kickoff_utc).tz_convert("UTC").floor("h")
     w = h.loc[k:k + pd.Timedelta(hours=FC_HOURS - 1), list(HOURLY)]
