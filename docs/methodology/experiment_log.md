@@ -250,3 +250,31 @@ holdout access:    none
 decision:          not adopted (EBM kept as a diagnostic only); production distributions unchanged. xgb QB-out
                    under-reaction recorded as a follow-up candidate.
 ```
+
+```
+experiment_id:     20261129-availability-01
+created_at_utc:    2026-11-29T21:00:00Z
+operator:          Claude (requested by Will)
+hypothesis:        missing non-QB regulars (OL, WR, TE, RB, EDGE, IDL, LB, CB, S) improve ridge_v3 margin/total
+                   accuracy, both from the injury report known at T (inj) and from game-day absences (miss, a
+                   stand-in for the ~90-minute inactive list); and the line does not fully price them.
+target/grain/T:    home margin, total; one row per game; T = kickoff_utc - 24h (miss is game-day info, labelled)
+data:              nflverse games.csv; nflverse_ext panels; nflverse depth charts and participation (2016+, not PFR)
+features:          features.availability (regular = >= 50% unit snap share over last 4 games; per-group sum of
+                   missing regulars' shares + OL-cluster flag), constants fixed before the first scored run
+charter:           step-3 fold table, test seasons 2017-2024 (participation starts 2016)
+success rule:      paired game bootstrap 95% CI (B=2000) vs ridge_v3 excludes 0 in the good direction
+code/env/command:  python scripts/experiments/availability_backtest.py
+status:            completed
+results:           docs/results/experiments/availability_backtest.md. MAE margin: inj +0.013 [-0.040, 0.066],
+                   miss +0.001 [-0.052, 0.054]; MAE total: inj +0.083 [0.036, 0.133] (worse), miss +0.038
+                   [-0.018, 0.093]. Nothing beyond the line. The nflverse close moves about -1.0 pt per missing
+                   offensive regular (share 1.0) and -0.5 to -0.7 per defensive one; SBRO open->close moves the
+                   same way (news is absorbed during the week).
+                   post-hoc: (margin - close) on game-day absences -0.59 [-1.00, -0.18] offense, -0.45 [-0.83, -0.08]
+                   defense (one of several regressions). Out-of-sample check (availability_close_check.py,
+                   expanding-window fit, 2018-2024): ATS hit 47-53%, slopes not significant, so the lead did not hold.
+holdout access:    none
+decision:          recommended not to adopt and not to build an automated inactives re-price for betting (the close
+                   already absorbs inactives); awaiting Will.
+```
