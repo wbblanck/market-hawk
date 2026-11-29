@@ -83,6 +83,11 @@ FC_PRECIP_MM = 1.0
 FC_HOURS = 3
 
 
+def set_fc_hours(n: int) -> None:
+    global FC_HOURS
+    FC_HOURS = int(n)
+
+
 # ------------------------------------------------------------------ data
 def pbp_weather_text(seasons) -> pd.DataFrame:
     """game_id -> nflverse play-by-play ``weather`` text (first non-empty), cached."""
@@ -300,7 +305,10 @@ def main():
     ap.add_argument("--seasons", default="2015-2024")
     ap.add_argument("--bootstrap", type=int, default=2000)
     ap.add_argument("--forecast", action="store_true", help="add the day-ahead forecast variants")
+    ap.add_argument("--fc-hours", type=int, default=FC_HOURS,
+                    help="hourly forecast values averaged from the kickoff hour (3 = first three hours, 4 = whole game)")
     args = ap.parse_args()
+    set_fc_hours(args.fc_hours)
     a, _, b = args.seasons.partition("-")
     seasons = list(range(int(a), int(b or a) + 1))
     if max(seasons) >= 2025:
@@ -315,8 +323,9 @@ def main():
     models = [ridge_v2(), WxRidge(), xgb_v2(), WxXGB()]
     if args.forecast:
         global OUT_MD, OUT_PRED
-        OUT_MD = OUT_MD.with_name("weather_forecast_backtest.md")
-        OUT_PRED = OUT_PRED.with_name("weather_fc_oof_predictions.parquet")
+        sfx = "" if FC_HOURS == 3 else f"_{FC_HOURS}h"
+        OUT_MD = OUT_MD.with_name(f"weather_forecast_backtest{sfx}.md")
+        OUT_PRED = OUT_PRED.with_name(f"weather_fc_oof_predictions{sfx}.parquet")
         WX_FC = forecast_features(games)
         models += [WxRidge("ridge_wxfc", "rec", "fc"), WxRidge("ridge_fc", "fc", "fc"), WxXGB("xgb_wxfc", "rec", "fc")]
         pairs = FC_PAIRS

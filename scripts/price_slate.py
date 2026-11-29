@@ -148,13 +148,24 @@ def quote_lines(quotes: pd.DataFrame, game_ids) -> pd.DataFrame:
     return q.rename(columns={"event_id": "game_id"})[["game_id", "market", "selection", "line"]].drop_duplicates()
 
 
-def stadium_forecasts(upcoming: pd.DataFrame, db: str, weather_dir: str | None) -> pd.DataFrame:
-    """Forecast per upcoming game (``data.weather.game_forecasts``), saved as weather_forecasts.csv by the db."""
+def stadium_forecasts(upcoming: pd.DataFrame, db: str, weather_dir: str | None,
+                      nflweather_dir: str | None = None) -> pd.DataFrame:
+    """Forecast per upcoming game (``data.weather.game_forecasts``), saved as weather_forecasts.csv by the db.
+
+    With ``nflweather_dir`` the guard flag also uses NFLWeather (``data.nflweather``): bad weather if either source
+    says so. The model's weather inputs stay the Open-Meteo values.
+    """
+    from nfl_market.data import nflweather
     from nfl_market.data.games import _read_raw
     from nfl_market.data.weather import game_forecasts
 
     sid = _read_raw(None).set_index("game_id")["stadium_id"]
     fc = game_forecasts(upcoming, sid, weather_dir=weather_dir)
+    if nflweather_dir is not None:
+        nw = nflweather.game_flags(fc["game_id"], nflweather_dir)
+        print(f"NFLWeather: {len(nw)} of {int(fc['outdoor'].sum())} outdoor games read, "
+              f"{int(nw['nw_bad_weather'].sum())} bad weather")
+        fc = nflweather.combine(fc, nw)
     if db != ":memory:":
         fc.to_csv(Path(db).with_name("weather_forecasts.csv"), index=False)
     for r in fc[fc["bad_weather"] | fc["weather_unknown"]].itertuples(index=False):
@@ -185,6 +196,8 @@ def main(argv=None) -> int:
     ap.add_argument("--weather", default="auto", choices=["auto", "off"],
                     help="bad-weather guard on total bets (auto = fetch or read stadium forecasts)")
     ap.add_argument("--weather-dir", default=None, help="saved Open-Meteo forecasts, <stadium_id>.json")
+    ap.add_argument("--nflweather-dir", default=None,
+                    help="saved NFLWeather game pages, <game_id>.md (second source for the bad-weather guard)")
     args = ap.parse_args(argv)
 
     as_of = _utc(args.as_of) if args.as_of else pd.Timestamp.now(tz="UTC")
@@ -200,7 +213,7 @@ def main(argv=None) -> int:
         if not (args.no_refresh and (EXT_DIR / TEAM_PANEL).exists()):
             download(max(live), refresh_seasons=() if args.no_refresh else live)
     model_id = DEFAULT_MODEL if args.model == "default" else args.model
-    forecasts = (stadium_forecasts(upcoming, args.db, args.weather_dir)
+    forecasts = (stadium_forecasts(upcoming, args.db, args.weather_dir, args.nflweather_dir)
                  if args.weather != "off" or model_id in WEATHER_MODELS else None)
     preds, m_id, t_id = build_predictions(games, args.model, as_of, upcoming, forecasts)
     preds = preds.merge(upcoming[["game_id", "kickoff_utc"]], on="game_id", how="left")

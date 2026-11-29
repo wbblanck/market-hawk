@@ -29,6 +29,24 @@ beat the line in the backtest. Spread and moneyline bets are unaffected.
   `--weather-dir <dir>`. GitHub Actions and Will's computer can fetch directly.
 * `--weather off` disables the guard.
 
+### Second source: NFLWeather (guard only)
+
+[NFLWeather](https://www.nflweather.com) (USA Today Sports Media Group) publishes National Weather Service
+forecasts per game and quarter: temperature, wind, gusts and chance of precipitation. Will picked it as the
+trusted live source on 2026-11-29, after Open-Meteo forecast 0.8 mm of rain for LV at CLE (week 12) while the
+NWS had 98% "definite rain" all game.
+
+`nfl_market.data.nflweather` reads saved game pages and `price_slate.py --nflweather-dir <dir>` blocks total bets
+when **either** source says bad weather. By NFLWeather, that is a four-quarter average chance of precipitation of
+50% or more, or average wind of 15 mph or more. The 50% line is a judgement call, not a fitted value: NFLWeather
+has no forecast archive, so it cannot be backtested, and it is not used as a model input (`ridge_v3` keeps the
+Open-Meteo amounts it was tested with).
+
+* `python scripts/weather_urls.py --days 7 --nflweather` lists `<game_id><TAB><url>` per outdoor game; scrape each
+  page (Firecrawl, markdown) to `<dir>/<game_id>.md`.
+* A missing or unreadable page leaves the Open-Meteo decision as it is (fails open).
+* robots.txt allows all paths (checked 2026-11-29). Use is a dozen page reads twice a week for a private page.
+
 ## Backtest: archived day-ahead forecasts
 
 `scripts/experiments/weather_backtest.py --forecast` uses the Open-Meteo
