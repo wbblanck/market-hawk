@@ -101,7 +101,8 @@ def reduce_pbp(pbp: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def download(last_season: int, out_dir: str | Path = EXT_DIR, ext_panels: bool = False) -> Path:
+def download(last_season: int, out_dir: str | Path = EXT_DIR, ext_panels: bool = False,
+             refresh_seasons: tuple[int, ...] = ()) -> Path:
     """Build ``team_game_drives.parquet`` for seasons 1999..last_season (holdout skipped).
 
     With ``ext_panels`` the same download also writes the ``nflverse_ext`` team and QB panels for seasons they
@@ -116,6 +117,7 @@ def download(last_season: int, out_dir: str | Path = EXT_DIR, ext_panels: bool =
     man_path = out / "drives_manifest.json"
     manifest = json.loads(man_path.read_text()) if man_path.exists() else {}
     old = pd.read_parquet(out / DRIVE_PANEL) if (out / DRIVE_PANEL).exists() else pd.DataFrame(columns=["season"])
+    old = old[~old["season"].astype(int).isin(set(refresh_seasons))]
     frames, have = [old], set(old["season"].astype(int))
     ext_t = pd.read_parquet(out / ext.TEAM_PANEL) if (out / ext.TEAM_PANEL).exists() else pd.DataFrame(columns=["season"])
     ext_q = pd.read_parquet(out / ext.QB_PANEL) if (out / ext.QB_PANEL).exists() else pd.DataFrame(columns=["season"])
@@ -171,6 +173,7 @@ if __name__ == "__main__":
 
     ap = argparse.ArgumentParser(description="Download nflverse play-by-play and build the drives panel")
     ap.add_argument("--last-season", type=int, default=2024)
+    ap.add_argument("--refresh", type=int, nargs="*", default=[], help="seasons to re-download (live season)")
     ap.add_argument("--ext-panels", action="store_true", help="also write the nflverse_ext team/QB panels")
     a = ap.parse_args()
-    print(download(a.last_season, ext_panels=a.ext_panels))
+    print(download(a.last_season, ext_panels=a.ext_panels, refresh_seasons=tuple(a.refresh)))

@@ -250,3 +250,50 @@ holdout access:    none
 decision:          not adopted (EBM kept as a diagnostic only); production distributions unchanged. xgb QB-out
                    under-reaction recorded as a follow-up candidate.
 ```
+
+```
+experiment_id:     20261129-drives-st-01
+created_at_utc:    2026-11-29T16:55:00Z
+operator:          Claude (requested by Will)
+hypothesis:        point-in-time special-teams EPA, explosive-play rate, third-down rate and points per drive
+                   (nflverse play-by-play) lower margin/total MAE of ridge_v2/xgb_v2/stack_v2, or predict
+                   (result - line). Direction: lower MAE / positive coefficient.
+target/grain/T:    home margin, total, P(home win); one row per game; T = kickoff_utc - 24h
+data:              nflverse games.csv; play-by-play 1999-2024 reduced to data/raw/nflverse_ext/team_game_drives.parquet
+                   (drives_manifest.json sha256 per file); 2025 never downloaded
+features:          nfl_market.features.drives (EWMA alpha 0.10 per game), settings fixed before the first scored run
+charter:           season_wf_weekly_v1, test seasons 2015-2024 (stacks scored 2018-2024)
+success rule:      paired game-clustered bootstrap 95% CI (B=2000) of candidate minus baseline below 0
+code/env/command:  python scripts/experiments/drives_backtest.py; post-hoc python scripts/experiments/drives_st_check.py
+status:            completed (exploratory; logged after the run, so E1 was not met)
+results:           docs/results/experiments/drives_backtest.md. No candidate beats its baseline (all CIs include 0).
+                   Explosive, third-down and points-per-drive form are priced by the nflverse line. Net special-teams
+                   edge vs (margin - spread_line): +0.635 pts per sd (sd 1.665 EPA/game), t = 2.59, one of 8 line
+                   tests; positive in all 10 seasons (post-hoc), ATS mixed.
+holdout access:    none
+decision:          follow-up: special-teams edge goes to the forward test 20261129-st-forward-01; no production change.
+```
+
+```
+experiment_id:     20261129-st-forward-01
+created_at_utc:    2026-11-29T17:45:00Z
+operator:          Claude (requested by Will, 2026-11-29)
+hypothesis:        the net special-teams edge e = home_st_net_ewm - away_st_net_ewm (features.drives, unchanged)
+                   predicts (home margin - spread line) with a positive coefficient on games not used to find it.
+                   Direction: positive. Effect expected from 2015-2024: +0.64 pts per sd.
+target/grain/T:    home margin minus home spread line; one row per game; T = kickoff_utc - 24h
+population:        2026 regular season + playoffs, every game with a result and a line. 2025 is the locked holdout
+                   and is never read, so 2026 features carry form from 2024 and 2026 games only.
+data:              nflverse games.csv and play-by-play 2026 (refreshed each run); lines: (a) nflverse spread_line
+                   (close-like, capture time unknown) for all games; (b) our own captured close (tiered close policy)
+                   where it exists, reported separately
+features:          e scaled by the fixed 2015-2024 sd 1.665 EPA/game
+primary metric:    OLS slope of (margin - line) on e/1.665, HC0 se, line (a), all 2026 games, scored once after the
+                   Super Bowl
+success rule:      slope > 0 with one-sided t >= 1.645. One season (~285 games) has about 21% power for the
+                   2015-2024 effect (expected se ~0.76), so a miss is weak evidence against; a pass is a reason for a
+                   second preregistered season (2027), not for betting.
+secondary:         ATS cover rate of the better-special-teams side where |e| >= 1 sd (pushes excluded) vs 52.4%;
+                   the same slope on line (b)
+code/env/command:  python scripts/experiments/st_forward_track.py (weekly; interim reports are descriptive only)
+status:            running (registered before any 2026 game was scored; weeks 1-12 had been played but not looked at)
