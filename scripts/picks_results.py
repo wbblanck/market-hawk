@@ -84,12 +84,16 @@ def load_ledger(picks_dir: str | Path) -> dict[str, dict]:
             slim["bets"] = [dict(b) for b in g["bets"]]
             slim["wx_under"] = dict(g["wx_under"]) if g.get("wx_under") else None
             slim["watch"] = [dict(w) for w in g.get("watch") or []]
+            slim["early_total"] = dict(g["early_total"]) if g.get("early_total") else None
             seen.setdefault(g["id"], []).append((saved, slim))
     games: dict[str, dict] = {}
     for gid, recs in seen.items():
         cutoff = pd.Timestamp(recs[0][1]["kick"]) - pd.Timedelta(minutes=15)
         ok = [r for r in recs if r[0] <= cutoff]
-        games[gid] = (ok[-1] if ok else recs[0])[1]
+        games[gid] = dict((ok[-1] if ok else recs[0])[1])
+        # early-totals test: the earliest pick saved before the cutoff, not the latest
+        early = [r[1]["early_total"] for r in ok if r[1].get("early_total")]
+        games[gid]["early_total"] = early[0] if early else None
     return games
 
 
@@ -115,8 +119,15 @@ def grade(ledger: dict[str, dict], scores: pd.DataFrame) -> list[dict]:
         for b in g.get("watch") or []:
             res = settle(b["market"], b["sel"], b.get("line"), margin, total)
             wl.append(dict(b, result=res, pnl=pnl_units(res, b.get("stake", 1.0), b["odds"])))
+        et = None
+        if g.get("early_total"):
+            b = g["early_total"]
+            res = settle("total", b["sel"], b["line"], margin, total)
+            close = sc.at[gid, "total_line"] if "total_line" in sc.columns else None
+            clv = None if close is None or pd.isna(close) else (float(close) - b["line"]) * (1 if b["sel"] == "over" else -1)
+            et = dict(b, result=res, pnl=pnl_units(res, b.get("stake", 1.0), b["odds"]), close=close, clv=clv)
         out.append(dict(g, home_score=hs, away_score=as_, margin=margin, total=total, graded_bets=bets, graded_wx=wx,
-                        graded_watch=wl))
+                        graded_watch=wl, graded_early=et))
     return sorted(out, key=lambda r: r["kick"], reverse=True)
 
 
@@ -270,6 +281,27 @@ def watch_list_html(rows: list[dict]) -> str:
             f'{html.escape("; ".join(parts))}.</p>')
 
 
+def early_totals_html(rows: list[dict]) -> str:
+    """Separate record for the early-totals test: win/loss at the early price and closing-line value."""
+    es = [(r, r["graded_early"]) for r in rows if r.get("graded_early")]
+    if not es:
+        return ('<p class="fine"><b>Early totals</b> (separate test, started Nov 29): a 1-unit paper total at the first '
+                'price where the model alone differs from the market by a point or more, judged mainly on whether the '
+                'line moves our way by kickoff. None settled yet. Backtest 2016-2024: the line moved our way by 0.57 '
+                'points on average, record 53.5%.</p>')
+    w = sum(b["result"] == "win" for _, b in es)
+    l = sum(b["result"] == "loss" for _, b in es)
+    p = sum(b["result"] == "push" for _, b in es)
+    u = sum(b["pnl"] for _, b in es)
+    clv = [b["clv"] for _, b in es if b.get("clv") is not None]
+    clv_txt = ""
+    if clv:
+        clv_txt = (f' Line moved our way by {sum(clv) / len(clv):+.2f} points on average; better than the close on '
+                   f'{sum(c > 0 for c in clv)} of {len(clv)}, worse on {sum(c < 0 for c in clv)}.')
+    return (f'<p class="fine"><b>Early totals</b> (separate test, not in the record above): {w}-{l}-{p}, {u:+.2f} units.'
+            f'{clv_txt} Backtest 2016-2024: +0.57 points, 53.5%.</p>')
+
+
 def results_html(rows: list[dict], stamp: str) -> str:
     if not rows:
         return (f'{RESULTS_START}<section class="results"><h2>Results</h2>'
@@ -300,7 +332,7 @@ def results_html(rows: list[dict], stamp: str) -> str:
             '<p class="fine">A handful of games cannot say anything about the model. Read this as a progress note.</p>' + acc + '</div>'
             f'<div>{picks_theme.ledger_svg(pts_)}</div></div><div class="weeks">{tiles}</div>')
     cards = "".join(_card(r) for r in rows)
-    head += weather_under_html(rows) + watch_list_html(rows)
+    head += weather_under_html(rows) + watch_list_html(rows) + early_totals_html(rows)
     return (f'{RESULTS_START}<section class="results"><h2>Results</h2>{head}'
             f'<details class="fin"><summary>Finished games ({s["n_games"]})</summary><div class="board">{cards}</div></details>'
             f'<p class="fine">Updated {html.escape(stamp.removeprefix("Updated ").rstrip("."))}. Final scores from nflverse. Bets are 1-unit paper stakes at the price recorded when the page was built.</p></section>{RESULTS_END}')

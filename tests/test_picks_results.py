@@ -170,3 +170,23 @@ def test_watch_list_graded_separately(tmp_path):
     assert (pr.summary([row])["w"], pr.summary([row])["l"]) == (0, 1)
     h = pr.results_html([row], "Updated now.")
     assert "Watch list" in h and "Primetime under 1-0-0" in h
+
+
+def test_early_total_uses_earliest_pick_and_scores_clv(tmp_path):
+    first = _game([])
+    first["early_total"] = dict(market="total", sel="over", line=41.5, odds=-110, stake=1.0, raw_total=44.0)
+    second = _game([])
+    second["early_total"] = dict(market="total", sel="over", line=43.5, odds=-110, stake=1.0, raw_total=44.6)
+    for name, g, t in [("a.json", first, "2026-11-25T13:00:00Z"), ("b.json", second, "2026-11-29T13:00:00Z")]:
+        (tmp_path / name).write_text(json.dumps([g]))
+        ts = pd.Timestamp(t).timestamp()
+        os.utime(tmp_path / name, (ts, ts))
+    led = pr.load_ledger(tmp_path)
+    assert led["2026_12_AAA_BBB"]["early_total"]["line"] == 41.5
+    scores = pd.DataFrame([dict(game_id="2026_12_AAA_BBB", home_score=24.0, away_score=20.0, total_line=44.0)])
+    (row,) = pr.grade(led, scores)
+    e = row["graded_early"]
+    assert e["result"] == "win" and e["clv"] == 2.5
+    assert pr.summary([row])["n_bets"] == 0  # kept out of the model's record
+    h = pr.results_html([row], "Updated now.")
+    assert "Early totals" in h and "+2.50 points" in h

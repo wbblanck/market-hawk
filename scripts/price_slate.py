@@ -21,6 +21,13 @@ Steps (all point in time at ``--as-of``, default now):
    weather yet. ``--weather-dir`` reads saved Open-Meteo JSON (``<stadium_id>.json``) instead of fetching;
    ``--weather off`` disables the guard. Forecasts are written to ``weather_forecasts.csv`` next to the db.
 
+Market anchor (Will approved 2026-11-29, ``nfl_market.markets.anchor``): before pricing, each game's predicted
+margin and total are shrunk toward the median market line in the stored quotes, ``market + w * (model - market)``,
+w from the walk-forward backtest (about 0.12 margin / 0.07 total at kickoff rising to 0.28 / 0.47 six days out),
+because the model's raw disagreement with the line is mostly noise (docs/results/experiments/
+anchor_totals_findings.md). ``--anchor off`` prices the raw model. Raw and anchored numbers are written to
+``model_predictions.csv`` next to the db (the picks page reads it for the early-totals test).
+
 ``--model default`` takes ``pred_margin`` and ``pred_total`` from ``ridge_v3`` (ridge_v2 plus game weather,
 default since 2026-11-29: with day-ahead forecasts it cut totals error by 0.08 points over ridge_v2 in
 2019-2024, docs/results/experiments/weather_forecast_backtest.md; ridge_v2 = ridge_v1 plus nflverse EPA and
@@ -204,6 +211,8 @@ def main(argv=None) -> int:
     ap.add_argument("--side-bets", choices=("spread", "best"), default="spread",
                     help="paper side bets: spread only (default, Will 2026-11-29) or the higher-EV of spread and "
                          "moneyline; moneyline value is still priced and shown on the page")
+    ap.add_argument("--anchor", choices=("market", "off"), default="market",
+                    help="shrink predictions toward the market line before pricing (default, Will 2026-11-29)")
     ap.add_argument("--weather", default="auto", choices=["auto", "off"],
                     help="bad-weather guard on total bets (auto = fetch or read stadium forecasts)")
     ap.add_argument("--weather-dir", default=None, help="saved Open-Meteo forecasts, <stadium_id>.json")
@@ -235,6 +244,20 @@ def main(argv=None) -> int:
     margin_fd, total_fd = fit_default_distributions(oof, as_of, margin_model_id=m_id, total_model_id=t_id)
 
     store_quotes = MarketStore(args.db).quotes()
+    if args.anchor == "market":
+        from nfl_market.markets.anchor import anchor_predictions
+
+        preds = anchor_predictions(preds, store_quotes, as_of)
+        n_anch = int(preds["mkt_total"].notna().sum())
+        print(f"market anchor: {n_anch} of {len(preds)} games shrunk toward the market line")
+    else:
+        preds["raw_pred_margin"], preds["raw_pred_total"] = preds["pred_margin"], preds["pred_total"]
+    if args.db != ":memory:":
+        keep = [c for c in ("game_id", "kickoff_utc", "pred_margin", "pred_total", "raw_pred_margin", "raw_pred_total",
+                            "mkt_margin", "mkt_total", "w_margin", "w_total") if c in preds]
+        out = preds[keep].copy()
+        out["prediction_time_utc"] = as_of
+        out.to_csv(Path(args.db).with_name("model_predictions.csv"), index=False)
     lines = pd.concat([quote_lines(store_quotes, preds["game_id"]), ladder_lines(preds)], ignore_index=True)
     prices = price_frame(preds, margin_fd, total_fd, lines, total_model_col="total_model_id")
     n = append_fair_prices(args.db, prices, written_at=pd.Timestamp.now(tz="UTC"))
