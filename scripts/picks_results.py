@@ -82,6 +82,7 @@ def load_ledger(picks_dir: str | Path) -> dict[str, dict]:
             slim = {k: g.get(k) for k in ("id", "away", "home", "kick", "fair_home_spread", "mkt_home_spread",
                                           "mkt_spread_odds", "fair_total", "mkt_total", "p_home", "explain")}
             slim["bets"] = [dict(b) for b in g["bets"]]
+            slim["wx_under"] = dict(g["wx_under"]) if g.get("wx_under") else None
             seen.setdefault(g["id"], []).append((saved, slim))
     games: dict[str, dict] = {}
     for gid, recs in seen.items():
@@ -104,7 +105,12 @@ def grade(ledger: dict[str, dict], scores: pd.DataFrame) -> list[dict]:
         for b in g["bets"]:
             res = settle(b["market"], b["sel"], b.get("line"), margin, total)
             bets.append(dict(b, result=res, pnl=pnl_units(res, b.get("stake", 1.0), b["odds"])))
-        out.append(dict(g, home_score=hs, away_score=as_, margin=margin, total=total, graded_bets=bets))
+        wx = None
+        if g.get("wx_under"):
+            b = g["wx_under"]
+            res = settle("total", "under", b["line"], margin, total)
+            wx = dict(b, result=res, pnl=pnl_units(res, b.get("stake", 1.0), b["odds"]))
+        out.append(dict(g, home_score=hs, away_score=as_, margin=margin, total=total, graded_bets=bets, graded_wx=wx))
     return sorted(out, key=lambda r: r["kick"], reverse=True)
 
 
@@ -219,6 +225,21 @@ def _card(r: dict) -> str:
     return "".join(out)
 
 
+def weather_under_html(rows: list[dict]) -> str:
+    """Separate record for the weather-under research tracker (not part of the model's record above)."""
+    wx = [(r, r["graded_wx"]) for r in rows if r.get("graded_wx")]
+    if not wx:
+        return ('<p class="fine"><b>Weather unders</b> (separate test, started Nov 29): a 1-unit paper under on every game '
+                'the bad-weather rule flags. None settled yet. Backtest 2018-2024: 141-92-2, 60.5%.</p>')
+    w = sum(b["result"] == "win" for _, b in wx)
+    l = sum(b["result"] == "loss" for _, b in wx)
+    p = sum(b["result"] == "push" for _, b in wx)
+    u = sum(b["pnl"] for _, b in wx)
+    games = "; ".join(f'{r["away"]} @ {r["home"]} Under {b["line"]:g}: {b["result"]}' for r, b in wx)
+    return (f'<p class="fine"><b>Weather unders</b> (separate test, not in the record above): {w}-{l}-{p}, {u:+.2f} units. '
+            f'Backtest 2018-2024 was 141-92-2 (60.5%). {html.escape(games)}.</p>')
+
+
 def results_html(rows: list[dict], stamp: str) -> str:
     if not rows:
         return (f'{RESULTS_START}<section class="results"><h2>Results</h2>'
@@ -249,6 +270,7 @@ def results_html(rows: list[dict], stamp: str) -> str:
             '<p class="fine">A handful of games cannot say anything about the model. Read this as a progress note.</p>' + acc + '</div>'
             f'<div>{picks_theme.ledger_svg(pts_)}</div></div><div class="weeks">{tiles}</div>')
     cards = "".join(_card(r) for r in rows)
+    head += weather_under_html(rows)
     return (f'{RESULTS_START}<section class="results"><h2>Results</h2>{head}'
             f'<details class="fin"><summary>Finished games ({s["n_games"]})</summary><div class="board">{cards}</div></details>'
             f'<p class="fine">Updated {html.escape(stamp.removeprefix("Updated ").rstrip("."))}. Final scores from nflverse. Bets are 1-unit paper stakes at the price recorded when the page was built.</p></section>{RESULTS_END}')
