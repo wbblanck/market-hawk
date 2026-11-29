@@ -26,7 +26,8 @@ import numpy as np
 import pandas as pd
 
 import picks_results
-from picks_results import RESULTS_CSS
+import picks_theme
+from picks_theme import PAGE_CSS
 from nfl_market.data.games import load_games
 from nfl_market.models.explain import contributions, raw_facts, top_drivers
 
@@ -172,22 +173,20 @@ def why_html(g: dict, ex: dict) -> str:
                  f"Its fair spread is {fs}; the market has {mk}. "
                  + (f"That is a {pts(gap_s)}-point gap, with the model liking {side} more than the market does." if abs(gap_s) >= 0.5
                     else "The two are within half a point.") + "</p>")
-    items = []
-    for name, val in top_drivers(pd.Series(m), 3):
-        toward = h if val > 0 else a
-        fl = _fact_line(name, g, f)
-        items.append(f"<li><b>{html.escape(name)}</b>: {abs(val):.1f} points toward {toward}. {html.escape(fl)}</li>")
+    top3 = {n for n, _ in top_drivers(pd.Series(m), 3)}
+    rows_m = sorted(((n, v, _fact_line(n, g, f) if n in top3 else "") for n, v in m.items() if n not in ("intercept", "prediction")), key=lambda r: -abs(r[1]))
     base = m["intercept"]
-    parts.append(f"<ul>{''.join(items)}</ul><p class=\"fine\">Starting point: the average game in the training data is won by the home team by {base:.1f} points. "
-                 "The drivers shown are the three biggest; the rest are small. The fair spread differs a little from the average margin because final margins bunch up on numbers like 3 and 7.</p>")
+    parts.append(picks_theme.driver_bars(rows_m, a, h) +
+                 f"<p class=\"fine\">Bars are points of margin. Starting point: the average game in the training data is won by the home team by {base:.1f} points. "
+                 "Detail is shown for the three biggest drivers. The fair spread differs a little from the average margin because final margins bunch up on numbers like 3 and 7.</p>")
     # Total
     gap_t = g["fair_total"] - g["mkt_total"] if g["fair_total"] is not None else 0.0
     parts.append(f"<h4>How many points</h4><p>The model expects {pt:.1f} total points; the market has {g['mkt_total']:g}. "
                  + (f"The model is {pts(gap_t)} points {'higher' if gap_t > 0 else 'lower'}." if abs(gap_t) >= 0.5 else "They are within half a point.") + "</p>")
-    items = []
-    for name, val in top_drivers(pd.Series(t), 3):
-        items.append(f"<li><b>{html.escape(name)}</b>: {'adds' if val > 0 else 'takes off'} {abs(val):.1f} points. {html.escape(_fact_line(name, g, f))}</li>")
-    parts.append(f"<ul>{''.join(items)}</ul><p class=\"fine\">Starting point: the average game in the training data has {t['intercept']:.1f} total points.</p>")
+    top3 = {n for n, _ in top_drivers(pd.Series(t), 3)}
+    rows_t = sorted(((n, v, _fact_line(n, g, f) if n in top3 else "") for n, v in t.items() if n not in ("intercept", "prediction")), key=lambda r: -abs(r[1]))
+    parts.append(picks_theme.driver_bars(rows_t, "fewer points", "more points") +
+                 f"<p class=\"fine\">Starting point: the average game in the training data has {t['intercept']:.1f} total points.</p>")
     # Bets
     if g["bets"]:
         bl = "".join(f"<li><b>{html.escape(pick_text(b['market'], b['sel'], b['line'], g))} {odds(b['odds'])}</b>: the model gives it {b['p']*100:.0f}% to win. "
@@ -201,111 +200,154 @@ def why_html(g: dict, ex: dict) -> str:
     return "".join(parts)
 
 
-CSS = """
-:root{--bg:#f5f7f6;--surface:#ffffff;--fg:#17201c;--muted:#5d6b64;--line:#d9e0dc;--accent:#1f6f4f;--warn-bg:#fff4dc;--warn-fg:#6b4a00;--gap:#b4501f;--tonight:#e8f3ed;
---display:"Archivo",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111613;--surface:#182019;--fg:#e4ebe7;--muted:#9aa8a1;--line:#2b3630;--accent:#6fcf9f;--warn-bg:#332811;--warn-fg:#f2cf80;--gap:#f09a6c;--tonight:#1b2b22;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#111613;--surface:#182019;--fg:#e4ebe7;--muted:#9aa8a1;--line:#2b3630;--accent:#6fcf9f;--warn-bg:#332811;--warn-fg:#f2cf80;--gap:#f09a6c;--tonight:#1b2b22;color-scheme:dark}
-body{background:var(--bg);color:var(--fg);font-family:var(--body);line-height:1.5;margin:0}
-.wrap{max-width:1040px;margin:0 auto;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:20px}
-h1{font-family:var(--display);font-weight:800;font-size:1.9rem;margin:0;letter-spacing:-.01em;text-wrap:balance}
-.sub{color:var(--muted);margin:4px 0 0;max-width:68ch}
-.warn{background:var(--warn-bg);color:var(--warn-fg);border-radius:8px;padding:14px 16px;max-width:80ch}
-.warn b{display:block;margin-bottom:4px}.warn p{margin:6px 0 0}
-.tbl{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}
-table{border-collapse:collapse;width:100%;min-width:760px;font-variant-numeric:tabular-nums}
-th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
-thead th{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
-tr.day th{font-family:var(--display);font-size:.95rem;background:var(--bg);color:var(--fg)}
-td.match b{display:block}.t{color:var(--muted);font-size:.85rem}
-td{font-family:var(--mono);font-size:.9rem}td.match,td.bets,td.why{font-family:var(--body)}
-.o{color:var(--muted);font-size:.8rem}td.gap{color:var(--gap);font-weight:500}
-tr.tonight td{background:var(--tonight)}
-tr.game td{border-bottom:none}tr.whyrow td{padding-top:0}
-.bet{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}.bet+.bet{margin-top:6px}
-.pick{font-weight:600}.odds{font-family:var(--mono)}.meta{color:var(--muted);font-size:.8rem;flex-basis:100%}
-.none{color:var(--muted);font-size:.85rem}
-details summary{cursor:pointer;color:var(--accent);font-weight:500;font-size:.88rem;padding:2px 0}
-details .body{padding:6px 0 4px;max-width:78ch;font-size:.9rem}
-details h4{font-family:var(--display);font-size:.9rem;margin:12px 0 2px}
-details p{margin:4px 0}details ul{margin:4px 0;padding-left:20px}details li+li{margin-top:4px}
-.fine{color:var(--muted);font-size:.82rem}
-.notes{color:var(--muted);font-size:.88rem;max-width:80ch}.notes li+li{margin-top:4px}
-@media (max-width:720px){
-.wrap{padding-block:18px 32px;gap:14px}
-h1{font-size:1.45rem}
-.tbl{overflow:visible;background:none;border:none}
-table,tbody,tr,td,th{display:block}
-table{min-width:0}
-thead{display:none}
-tr.day th{background:none;padding:14px 2px 4px;border:none}
-tr.game{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;background:var(--surface);border:1px solid var(--line);border-bottom:none;border-radius:10px 10px 0 0;padding:12px 14px 4px}
-tr.game td{padding:0;border:none}
-tr.game td.match{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:1.05rem}
-tr.game td.match b{display:inline}
-tr.game td[data-label]::before{content:attr(data-label);display:block;font-family:var(--body);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
-tr.game td.bets{grid-column:1/-1;padding:8px 0 10px;border-top:1px solid var(--line)}
-tr.whyrow{background:var(--surface);border:1px solid var(--line);border-top:none;border-radius:0 0 10px 10px;margin-bottom:6px;padding:0 14px 8px}
-tr.whyrow td{padding:0}
-details summary{padding:10px 0;font-size:.95rem}
-td.why{min-height:0}
-tr.tonight,tr.tonight td{background:var(--tonight)}
-.warn{padding:12px 14px}
-.rgrid{grid-template-columns:1fr}
+JS = """
+(function(){
+var cards=[].slice.call(document.querySelectorAll('.card[data-kick]'));
+var chips=[].slice.call(document.querySelectorAll('.chip[data-day]'));
+chips.forEach(function(c){c.addEventListener('click',function(){
+  chips.forEach(function(x){x.setAttribute('aria-pressed',x===c?'true':'false')});
+  cards.forEach(function(k){k.hidden=!(c.dataset.day==='all'||k.dataset.day===c.dataset.day)});
+});});
+var cd=document.getElementById('cd'),who=document.getElementById('nextwho');
+function fmt(ms){var s=Math.max(0,Math.floor(ms/1000)),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
+  return (d?d+'d ':'')+(h||d?h+'h ':'')+m+'m';}
+function tick(){
+  var now=Date.now(),next=null;
+  cards.forEach(function(k){var t=Date.parse(k.dataset.kick);if(t>now&&(!next||t<Date.parse(next.dataset.kick)))next=k;});
+  if(!next){who.textContent='No upcoming games on this page';cd.textContent='';return;}
+  who.textContent=next.dataset.name;cd.textContent=' in '+fmt(Date.parse(next.dataset.kick)-now);
 }
+if(cd&&who){tick();setInterval(tick,30000);}
+})();
 """
 
 
+def heat_table(games_out: list[dict]) -> str:
+    """Slate at a glance: one row per game, cells shaded by how big the model-market gap or edge is (rank beneath, 1 = biggest)."""
+    rows = []
+    for g in games_out:
+        gs = None if g["fair_home_spread"] is None else g["mkt_home_spread"] - g["fair_home_spread"]  # + means the model likes home more
+        gt = None if g["fair_total"] is None else g["fair_total"] - g["mkt_total"]
+        bets = [b["ev"] for b in g["bets"]]
+        rows.append((g, gs, gt, max(bets) if bets else None))
+
+    def ranks(vals):
+        order = sorted((i for i, v in enumerate(vals) if v is not None), key=lambda i: -abs(vals[i]))
+        return {i: r + 1 for r, i in enumerate(order)}
+
+    rs, rt, re_ = ranks([r[1] for r in rows]), ranks([r[2] for r in rows]), ranks([r[3] for r in rows])
+    mx = [max([abs(r[k]) for r in rows if r[k] is not None] or [1.0]) for k in (1, 2, 3)]
+
+    def cell(val, rank, k, text):
+        if val is None:
+            return '<td class="n">&ndash;</td>'
+        pct = 10 + 55 * abs(val) / mx[k - 1]
+        return f'<td class="h" style="--hc:color-mix(in srgb,var(--model) {pct:.0f}%,transparent)"><b>{html.escape(text)}</b><i>#{rank}</i></td>'
+
+    body = []
+    for i, (g, gs, gt, ev) in enumerate(rows):
+        ko = pd.Timestamp(g["kick"]).astimezone(ET)
+        s_txt = None if gs is None else f'{g["home"] if gs > 0 else g["away"]} {abs(gs):.1f}'
+        t_txt = None if gt is None else f'{"Over" if gt > 0 else "Under"} {abs(gt):.1f}'
+        e_txt = None if ev is None else f"{ev*100:+.0f}%"
+        body.append(f'<tr><td><a href="#g-{g["id"]}"><span class="lgp">{picks_theme.logo(g["away"], "lg lgs")}{picks_theme.logo(g["home"], "lg lgs")}</span>{g["away"]} @ {g["home"]}</a><span class="t">{ko.strftime("%a %-I:%M %p")}</span></td>'
+                    + cell(gs, rs.get(i), 1, s_txt) + cell(gt, rt.get(i), 2, t_txt) + cell(ev, re_.get(i), 3, e_txt) + "</tr>")
+    return ('<div class="heat-wrap"><table class="heat"><caption class="fine" style="text-align:left;caption-side:top;margin-bottom:4px">'
+            'Slate at a glance. Darker means a bigger gap between model and market. The small number is the rank among these games, 1 is biggest. '
+            'Spread shows which team the model likes more than the market does.</caption>'
+            '<thead><tr><th>Game</th><th>Spread gap</th><th>Total gap</th><th>Paper edge</th></tr></thead><tbody>' + "".join(body) + "</tbody></table></div>")
+
+
 def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: str = "") -> str:
-    rows, last = [], None
+    now = pd.Timestamp.now(tz="UTC")
+    sc_path = ROOT / "docs" / "results" / "step3_walkforward.md"
+    scorecard = picks_theme.scorecard_html(sc_path.read_text()) if sc_path.exists() else ""
+    cards, days = [], []
     for g in games_out:
         kick = pd.Timestamp(g["kick"])
         ko = kick.astimezone(ET)
         day, tm = ko.strftime("%a %b %-d"), ko.strftime("%-I:%M %p ET")
-        if day != last:
-            rows.append(f'<tr class="day"><th colspan="6">{day}</th></tr>')
-            last = day
-        gap_s = abs(g["fair_home_spread"] - g["mkt_home_spread"]) >= 3 if g["fair_home_spread"] is not None else False
-        gap_t = abs(g["fair_total"] - g["mkt_total"]) >= 3 if g["fair_total"] is not None else False
-        cell = "".join(
-            f'<div class="bet"><span class="pick">{pick_text(b["market"], b["sel"], b["line"], g)}</span> <span class="odds">{odds(b["odds"])}</span>'
-            f'<span class="meta">model {b["p"]*100:.1f}% · EV {b["ev"]*100:+.1f}% · 1u</span></div>' for b in g["bets"])
-        started = pd.Timestamp.now(tz="UTC") >= kick - pd.Timedelta(minutes=15)
-        if not cell and started:
+        if day not in days:
+            days.append(day)
+        mkt_m = -g["mkt_home_spread"]
+        mdl_m = None if g["fair_home_spread"] is None else -g["fair_home_spread"]
+        gap_s = mdl_m is not None and abs(mdl_m - mkt_m) >= 3
+        lean = None if mdl_m is None or abs(mdl_m - mkt_m) < 0.5 else ("home" if mdl_m > mkt_m else "away")
+        gap_t = g["fair_total"] is not None and abs(g["fair_total"] - g["mkt_total"]) >= 3
+        started = now >= kick - pd.Timedelta(minutes=15)
+        bets = "".join(
+            f'<div class="bet"><span class="pick">{html.escape(pick_text(b["market"], b["sel"], b["line"], g))}</span> '
+            f'<span class="odds">{odds(b["odds"])}</span>'
+            f'<span class="meta">Model {b["p"]*100:.1f}% to win · paper edge {b["ev"]*100:+.1f}% · 1 unit</span></div>' for b in g["bets"])
+        if not bets and started:
             top = sorted(g["cand"], key=lambda z: -z["ev"])[:2]
-            lean = "; ".join(f'{pick_text(c["market"], c["sel"], c["line"], g)} {odds(c["odds"])} (EV {c["ev"]*100:+.0f}%)' for c in top)
-            cell = (f'<span class="none">Inside the 15-minute pre-kickoff window, so no paper bet can be recorded. Model leaned {lean}.</span>')
-        elif not cell:
-            cell = '<span class="none">No bet (edge under 2%)</span>'
+            lean = "; ".join(f'{pick_text(c["market"], c["sel"], c["line"], g)} {odds(c["odds"])} (edge {c["ev"]*100:+.0f}%)' for c in top)
+            bets = f'<span class="none">Inside the 15-minute pre-kickoff window, so no paper bet can be recorded. Model leaned {html.escape(lean)}.</span>'
+        elif not bets:
+            bets = '<span class="none">No paper bet (edge under 2%).</span>'
         why = ""
         if g["id"] in explain:
-            why = f'<details><summary>Why the model says this</summary><div class="body">{why_html(g, explain[g["id"]])}</div></details>'
+            why = f'<details class="why"><summary>Why the model says this</summary><div class="body">{why_html(g, explain[g["id"]])}</div></details>'
         fs = spread_text(g["home"], g["away"], g["fair_home_spread"]) if g["fair_home_spread"] is not None else "n/a"
-        rows.append(
-            f'<tr class="game"><td class="match"><b>{g["away"]} @ {g["home"]}</b><span class="t">{tm}</span><span class="final" data-game="{g["id"]}"></span></td>'
-            f'<td data-label="Model spread"{" class=gap" if gap_s else ""}>{fs}</td>'
-            f'<td data-label="Market spread">{spread_text(g["home"], g["away"], g["mkt_home_spread"])} <span class="o">{odds(g["mkt_spread_odds"])}</span></td>'
-            f'<td data-label="Model total"{" class=gap" if gap_t else ""}>{g["fair_total"]:.1f}</td><td data-label="Market total">{g["mkt_total"]:g}</td><td class="bets" data-label="Paper bet">{cell}</td></tr>'
-            f'<tr class="whyrow"><td colspan="6" class="why">{why}</td></tr>')
+        tags = (' <span class="tag gapbig">Big gap</span>' if gap_s or gap_t else "")
+        if now < kick - pd.Timedelta(minutes=15):
+            st, st_cls = "Open", "open"
+        elif now < kick:
+            st, st_cls = "Locked", "locked"
+        elif now < kick + pd.Timedelta(hours=3.5):
+            st, st_cls = "Locked", "locked"
+        else:
+            st, st_cls = "Awaiting final", "wait"
+        tags += f' <span class="tag st {st_cls}" data-st="{g["id"]}">{st}</span>'
+        spread_vals = (f'<span><i class="k d"></i>Model <b>{html.escape(fs)}</b></span>'
+                       f'<span><i class="k m"></i>Market <b>{html.escape(spread_text(g["home"], g["away"], g["mkt_home_spread"]))}</b> {odds(g["mkt_spread_odds"])}</span>')
+        total_vals = (f'<span><i class="k d"></i>Model <b>{g["fair_total"]:.1f}</b></span>'
+                      f'<span><i class="k m"></i>Market <b>{g["mkt_total"]:g}</b></span>')
+        cards.append(
+            f'<article class="card" id="g-{g["id"]}" data-kick="{kick.isoformat()}" data-day="{day}" data-name="{g["away"]} at {g["home"]}">'
+            f'{picks_theme.matchup(g["away"], g["home"], lean)}'
+            f'<div class="ch"><span class="m">{g["away"]} @ {g["home"]}{tags}</span><span class="t">{day} · {tm}</span></div>'
+            f'<span class="final" data-game="{g["id"]}"></span>'
+            f'<div class="mk"><div class="name">Spread</div>{picks_theme.strip("spread", mdl_m, mkt_m, None, g["away"], g["home"])}<div class="vals">{spread_vals}</div></div>'
+            f'<div class="mk"><div class="name">Total points</div>{picks_theme.strip("total", g["fair_total"], g["mkt_total"])}<div class="vals">{total_vals}</div></div>'
+            f'<div class="bets">{bets}</div>{why}</article>')
+    chips = '<button class="chip" type="button" data-day="all" aria-pressed="true">All games</button>' + "".join(
+        f'<button class="chip" type="button" data-day="{d}" aria-pressed="false">{d}</button>' for d in days)
+    heat = heat_table(games_out)
+    nxt = next((g for g in games_out if pd.Timestamp(g["kick"]) > now), None)
+    nxt_txt = f'{nxt["away"]} at {nxt["home"]}' if nxt else "No upcoming games on this page"
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Market Hawk Week 12</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Market Hawk</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Archivo:wght@700;800&display=swap">
-<style>{CSS}{RESULTS_CSS}</style></head><body><div class="wrap">
-<header><h1>Market Hawk · paper picks</h1>
-<p class="sub">{html.escape(stamp)} Model: ridge_v2 (adds nflverse EPA form and listed-starter QB status). Model fair lines against DraftKings prices (via ESPN). Paper bets only, quarter-Kelly capped at 1 unit on a 100-unit bankroll. Open "Why the model says this" under any game for the reasoning.</p></header>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
+<style>{PAGE_CSS}</style></head><body>{picks_theme.logo_defs()}<div class="wrap">
+<header><p class="kicker">NFL paper picks</p><h1>Market Hawk</h1>
+<p class="sub">Where the model and the market disagree, game by game. Each strip below is one number line: the market is the teal bar, the model is the orange dot, and after the game the result lands as a dark diamond.</p>
+<p class="stamp">{html.escape(stamp)} Model ridge_v2 against DraftKings prices via ESPN. Paper bets are quarter-Kelly, capped at 1 unit on a 100-unit bankroll.</p></header>
 <div class="warn"><b>Treat these as a test of the plumbing, not as betting advice.</b>
 <p>In the 2015 to 2024 backtest the model is a little better than the old one but still not better than the closing line. It does not see weather or anything from the 2025 season (held out on purpose), and the injury data is whatever nflverse had at pricing time.</p>
-<p>The edges below are far too large to be real in NFL markets. They mostly show where the market knows something the model does not. Orange cells mark a gap of 3+ points from the market.</p></div>
+<p>The edges below are far too large to be real in NFL markets. They mostly show where the market knows something the model does not.</p></div>
+<details class="how"><summary>How to read this page</summary>
+<p><b>The strip.</b> Each game has one number line for the spread and one for the total. The teal bar is where the market (DraftKings) has the line. The orange dot is where the model thinks the line should be. The shaded stretch between them is the disagreement. After a game ends, a dark diamond shows what actually happened.</p>
+<p><b>Spread side.</b> On the spread strip, right means the home team is favoured by more and left means the away team is. The thin tick in the middle is a pick'em game.</p>
+<p><b>Paper bets.</b> When the model's edge over the price is at least 2%, the page records a pretend 1-unit bet. Nothing is ever staked. "Units" is the profit or loss on those pretend bets: a win at +200 is +2.00 units, a loss is -1.00.</p>
+<p><b>Status.</b> Open means a paper bet could still be recorded. Locked means kickoff is within 15 minutes or has passed. Final means the score is in and the bet is settled in Results.</p>
+<p><b>Big gap.</b> The model and market differ by 3 points or more. That usually means the market knows something the model cannot see, so treat it as a question, not an opportunity.</p>
+<p><b>What it cannot see.</b> Weather, injuries other than the listed starting quarterback, and the 2025 season, which is held out on purpose.</p></details>
 {results}
-<div class="tbl"><table>
-<thead><tr><th>Game</th><th>Model spread</th><th>Market spread</th><th>Model total</th><th>Market total</th><th>Paper bet</th></tr></thead>
-<tbody>{''.join(rows)}</tbody></table></div>
+<section aria-labelledby="up"><h2 id="up">Upcoming</h2>
+<div class="nextbar"><span class="lab">Next kickoff</span><b id="nextwho">{html.escape(nxt_txt)}</b><span class="cd" id="cd"></span></div>
+{heat}
+<div class="chips" role="group" aria-label="Filter by day" style="margin:12px 0">{chips}</div>
+<div class="legend" style="margin-bottom:10px"><span><i class="k d"></i>Model</span><span><i class="k m"></i>Market</span><span><i class="k a"></i>Result</span><span>Shaded stretch = the gap</span></div>
+<div class="board">{''.join(cards)}</div></section>
+{scorecard}
 <ul class="notes">
 <li>Spreads and totals both come from ridge_v2, trained on 1999 to 2024 plus completed 2026 games.</li>
-<li>The staking rules allow one side bet per game (spread or moneyline, whichever has the higher EV) plus one total. Underdog moneylines win that contest here, which is why no spread bets appear.</li>
+<li>The staking rules allow one side bet per game (spread or moneyline, whichever has the higher edge) plus one total. Underdog moneylines win that contest here, which is why no spread bets appear.</li>
 <li>Prices move. A quote older than 3 hours is too stale to stake by the model's own rules, and no bet can be recorded within 15 minutes of kickoff, so re-run before each kickoff.</li>
-</ul></div></body></html>"""
+</ul></div><script>{JS}</script></body></html>"""
 
 
 def results_for(picks_dir: str, stamp: str) -> str:
