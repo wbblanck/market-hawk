@@ -25,6 +25,8 @@ import duckdb
 import numpy as np
 import pandas as pd
 
+import picks_results
+from picks_results import RESULTS_CSS
 from nfl_market.data.games import load_games
 from nfl_market.models.explain import contributions, raw_facts, top_drivers
 
@@ -229,10 +231,32 @@ details h4{font-family:var(--display);font-size:.9rem;margin:12px 0 2px}
 details p{margin:4px 0}details ul{margin:4px 0;padding-left:20px}details li+li{margin-top:4px}
 .fine{color:var(--muted);font-size:.82rem}
 .notes{color:var(--muted);font-size:.88rem;max-width:80ch}.notes li+li{margin-top:4px}
+@media (max-width:720px){
+.wrap{padding-block:18px 32px;gap:14px}
+h1{font-size:1.45rem}
+.tbl{overflow:visible;background:none;border:none}
+table,tbody,tr,td,th{display:block}
+table{min-width:0}
+thead{display:none}
+tr.day th{background:none;padding:14px 2px 4px;border:none}
+tr.game{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;background:var(--surface);border:1px solid var(--line);border-bottom:none;border-radius:10px 10px 0 0;padding:12px 14px 4px}
+tr.game td{padding:0;border:none}
+tr.game td.match{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:1.05rem}
+tr.game td.match b{display:inline}
+tr.game td[data-label]::before{content:attr(data-label);display:block;font-family:var(--body);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+tr.game td.bets{grid-column:1/-1;padding:8px 0 10px;border-top:1px solid var(--line)}
+tr.whyrow{background:var(--surface);border:1px solid var(--line);border-top:none;border-radius:0 0 10px 10px;margin-bottom:6px;padding:0 14px 8px}
+tr.whyrow td{padding:0}
+details summary{padding:10px 0;font-size:.95rem}
+td.why{min-height:0}
+tr.tonight,tr.tonight td{background:var(--tonight)}
+.warn{padding:12px 14px}
+.rgrid{grid-template-columns:1fr}
+}
 """
 
 
-def build(games_out: list[dict], explain: dict[str, dict], stamp: str) -> str:
+def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: str = "") -> str:
     rows, last = [], None
     for g in games_out:
         kick = pd.Timestamp(g["kick"])
@@ -258,21 +282,22 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str) -> str:
             why = f'<details><summary>Why the model says this</summary><div class="body">{why_html(g, explain[g["id"]])}</div></details>'
         fs = spread_text(g["home"], g["away"], g["fair_home_spread"]) if g["fair_home_spread"] is not None else "n/a"
         rows.append(
-            f'<tr class="game"><td class="match"><b>{g["away"]} @ {g["home"]}</b><span class="t">{tm}</span></td>'
-            f'<td{" class=gap" if gap_s else ""}>{fs}</td>'
-            f'<td>{spread_text(g["home"], g["away"], g["mkt_home_spread"])} <span class="o">{odds(g["mkt_spread_odds"])}</span></td>'
-            f'<td{" class=gap" if gap_t else ""}>{g["fair_total"]:.1f}</td><td>{g["mkt_total"]:g}</td><td class="bets">{cell}</td></tr>'
+            f'<tr class="game"><td class="match"><b>{g["away"]} @ {g["home"]}</b><span class="t">{tm}</span><span class="final" data-game="{g["id"]}"></span></td>'
+            f'<td data-label="Model spread"{" class=gap" if gap_s else ""}>{fs}</td>'
+            f'<td data-label="Market spread">{spread_text(g["home"], g["away"], g["mkt_home_spread"])} <span class="o">{odds(g["mkt_spread_odds"])}</span></td>'
+            f'<td data-label="Model total"{" class=gap" if gap_t else ""}>{g["fair_total"]:.1f}</td><td data-label="Market total">{g["mkt_total"]:g}</td><td class="bets" data-label="Paper bet">{cell}</td></tr>'
             f'<tr class="whyrow"><td colspan="6" class="why">{why}</td></tr>')
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Market Hawk Week 12</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Archivo:wght@700;800&display=swap">
-<style>{CSS}</style></head><body><div class="wrap">
+<style>{CSS}{RESULTS_CSS}</style></head><body><div class="wrap">
 <header><h1>Market Hawk · paper picks</h1>
 <p class="sub">{html.escape(stamp)} Model: ridge_v2 (adds nflverse EPA form and listed-starter QB status). Model fair lines against DraftKings prices (via ESPN). Paper bets only, quarter-Kelly capped at 1 unit on a 100-unit bankroll. Open "Why the model says this" under any game for the reasoning.</p></header>
 <div class="warn"><b>Treat these as a test of the plumbing, not as betting advice.</b>
 <p>In the 2015 to 2024 backtest the model is a little better than the old one but still not better than the closing line. It does not see weather or anything from the 2025 season (held out on purpose), and the injury data is whatever nflverse had at pricing time.</p>
 <p>The edges below are far too large to be real in NFL markets. They mostly show where the market knows something the model does not. Orange cells mark a gap of 3+ points from the market.</p></div>
+{results}
 <div class="tbl"><table>
 <thead><tr><th>Game</th><th>Model spread</th><th>Market spread</th><th>Model total</th><th>Market total</th><th>Paper bet</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table></div>
@@ -283,19 +308,30 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str) -> str:
 </ul></div></body></html>"""
 
 
+def results_for(picks_dir: str, stamp: str) -> str:
+    if not Path(picks_dir).is_dir():
+        return picks_results.results_html([], stamp)
+    from nfl_market.data.games import download_games
+
+    scores = pd.read_csv(download_games(refresh=True))
+    return picks_results.results_html(picks_results.grade(picks_results.load_ledger(picks_dir), scores), stamp)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--db", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--picks-dir", default="/mnt/project-files/market-hawk/picks", help="folder of slate JSON files used to settle past picks")
     ap.add_argument("--json", default=None, help="also write the per-game data (spreads, totals, bets, drivers)")
     a = ap.parse_args(argv)
     now = pd.Timestamp.now(tz="UTC")
     games_out = collect(a.db)
     explain = explain_all(games_out, now)
     stamp = f"Updated {now.astimezone(ET).strftime('%a %b %-d at %-I:%M %p ET')}."
-    Path(a.out).write_text(build(games_out, explain, stamp))
     if a.json:
         Path(a.json).write_text(json.dumps([dict(g, explain=explain.get(g["id"])) for g in games_out], indent=1, default=str))
+    results = results_for(a.picks_dir, stamp)
+    Path(a.out).write_text(build(games_out, explain, stamp, results))
     print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out)} paper bets")
     return 0
 
