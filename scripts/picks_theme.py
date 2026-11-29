@@ -50,6 +50,12 @@ h2{font-family:var(--display);font-weight:600;font-size:1.45rem;margin:0 0 8px;l
 .ch .t{font-family:var(--mono);font-size:.76rem;color:var(--muted)}
 .final{display:block;font-family:var(--mono);font-size:.78rem;color:var(--ok);font-weight:500}
 .final:empty{display:none}
+.final.live{color:var(--model)}
+.final.live::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--model);margin-right:6px}
+@media (prefers-reduced-motion:no-preference){.final.live::before{animation:pulse 1.4s ease-in-out infinite}}
+@keyframes pulse{50%{opacity:.25}}
+.livestat{font-size:.8rem;color:var(--muted);margin:6px 0 0}
+.livestat button{font:inherit;font-size:.8rem;margin-left:8px;border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:99px;padding:3px 10px;cursor:pointer}
 .tag{display:inline-block;font-family:var(--mono);font-size:.66rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--line);border-radius:3px;padding:1px 6px;color:var(--muted);margin-left:6px}
 .tag.gapbig{border-color:var(--model);color:var(--model);font-weight:600}
 .mk{margin-top:12px}
@@ -61,6 +67,7 @@ h2{font-family:var(--display);font-weight:600;font-size:1.45rem;margin:0 0 8px;l
 .strip .mkt{position:absolute;top:8px;width:4px;height:24px;margin-left:-2px;background:var(--market);border-radius:1px}
 .strip .mdl{position:absolute;top:13px;width:14px;height:14px;margin-left:-7px;background:var(--model);border-radius:50%;border:2px solid var(--card);box-sizing:border-box;width:16px;height:16px;margin-left:-8px;top:12px}
 .strip .act{position:absolute;top:11px;width:14px;height:14px;margin-left:-7px;background:var(--ink);transform:rotate(45deg);border:2px solid var(--card);box-sizing:border-box}
+.strip .act.live{background:var(--card);border-color:var(--ink);border:2px solid var(--ink)}
 .strip .end{position:absolute;top:30px;font-family:var(--mono);font-size:.66rem;color:var(--muted)}
 .strip .end.l{left:0}.strip .end.r{right:0}
 .vals{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:.84rem;color:var(--ink-2);font-variant-numeric:tabular-nums}
@@ -115,7 +122,7 @@ def strip(kind: str, model: float | None, market: float, actual: float | None = 
         span = max(hi - lo, 14.0)
     mid = (lo + hi) / 2
     lo, hi = mid - span / 2, mid + span / 2
-    parts = ['<div class="strip" aria-hidden="true"><div class="track"></div>']
+    parts = [f'<div class="strip" aria-hidden="true" data-kind="{kind}" data-lo="{lo:.3f}" data-hi="{hi:.3f}"><div class="track"></div>']
     if kind == "spread":
         parts.append(f'<div class="zero" style="left:{_pos(0, lo, hi):.1f}%"></div>')
     if model is not None:

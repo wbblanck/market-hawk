@@ -220,6 +220,55 @@ function tick(){
   who.textContent=next.dataset.name;cd.textContent=' in '+fmt(Date.parse(next.dataset.kick)-now);
 }
 if(cd&&who){tick();setInterval(tick,30000);}
+/* Live scores: ESPN's scoreboard fetched through the viewer's Firecrawl connector (the page itself cannot call ESPN). */
+var ALIAS={LAR:'LA',WSH:'WAS'};
+var stat=document.getElementById('livestat'),watching=null,mcp=null;
+function note(t,btn){if(!stat)return;stat.textContent=t;if(btn){var b=document.createElement('button');b.type='button';b.textContent=btn.label;b.onclick=btn.fn;stat.appendChild(b);}}
+function setMarker(card,kind,v){
+  var st=card.querySelector('.strip[data-kind="'+kind+'"]');if(!st)return;
+  var lo=parseFloat(st.dataset.lo),hi=parseFloat(st.dataset.hi),el=st.querySelector('.act');
+  if(!el){el=document.createElement('div');el.className='act live';st.appendChild(el);}
+  el.style.left=Math.min(98,Math.max(2,(v-lo)/(hi-lo)*100))+'%';
+}
+function apply(sb){
+  var n=0;
+  (sb.events||[]).forEach(function(ev){
+    var comp=(ev.competitions||[])[0];if(!comp)return;
+    var home,away;(comp.competitors||[]).forEach(function(c){var ab=(c.team||{}).abbreviation;ab=ALIAS[ab]||ab;if(c.homeAway==='home')home={ab:ab,s:+c.score};else away={ab:ab,s:+c.score};});
+    if(!home||!away)return;
+    var card=cards.filter(function(k){return k.dataset.home===home.ab&&k.dataset.away===away.ab;})[0];if(!card)return;
+    var type=(ev.status||{}).type||{},span=card.querySelector('.final');if(!span)return;
+    var line=away.ab+' '+away.s+', '+home.ab+' '+home.s;
+    if(type.state==='in'){span.className='final live';span.textContent='Live: '+line+' · '+(type.shortDetail||'');
+      setMarker(card,'spread',home.s-away.s);setMarker(card,'total',home.s+away.s);n++;}
+    else if(type.state==='post'){span.className='final';span.textContent='Final: '+line;
+      setMarker(card,'spread',home.s-away.s);setMarker(card,'total',home.s+away.s);
+      [].forEach.call(card.querySelectorAll('.act.live'),function(e){e.classList.remove('live');});}
+  });
+  note(n?'Live scores update about every 2 minutes while games are on.':'No games in progress right now.');
+}
+function parse(res){
+  var p=res&&res.payload;if(typeof p==='string'){try{p=JSON.parse(p);}catch(e){}}
+  var raw=p&&p.rawHtml!==undefined?p.rawHtml:p;if(typeof raw==='string'){raw=JSON.parse(raw);}
+  return raw;
+}
+var INPUT={url:'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?limit=100',formats:['rawHtml'],maxAge:0,objective:'Show live NFL scores on the paper-picks page'};
+function onEvent(ev){
+  if(ev.type==='data'){try{apply(parse(ev.result));}catch(e){note('Live scores could not be read this time.');}return;}
+  var c=ev.error&&ev.error.code;
+  if(c==='approval_required'||c==='not_in_manifest'||c==='consent_required')note('Live scores need your OK to use the Firecrawl connector.',{label:'Allow live scores',fn:function(){mcp.callTool('Firecrawl','firecrawl_scrape',INPUT).then(function(r){apply(parse(r));}).catch(function(){note('Live scores stay off.');});}});
+  else if(c==='server_not_connected'||c==='selection_required')note('Add the Firecrawl connector in Settings, Connectors, to see live scores here.');
+  else if(c==='needs_reauth')note('Reconnect Firecrawl in Settings, Connectors, to see live scores here.');
+  else note('Live scores paused ('+(c||'error')+'). Final scores still appear after games end.');
+}
+function inWindow(){var now=Date.now();return cards.some(function(k){var t=Date.parse(k.dataset.kick);return now>t-600000&&now<t+16200000;});}
+function sync(){
+  if(!mcp)return;
+  var want=inWindow();
+  if(want&&!watching){note('Connecting for live scores…');watching=mcp.watchTool('Firecrawl','firecrawl_scrape',INPUT,onEvent,{refetchInterval:120000});}
+  if(!want&&watching){watching();watching=null;note('');}
+}
+if(window.claude&&claude.use){claude.use('mcp').then(function(m){if(!m)return;mcp=m;sync();setInterval(sync,60000);}).catch(function(){});}
 })();
 """
 
@@ -258,7 +307,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
         total_vals = (f'<span><i class="k d"></i>Model <b>{g["fair_total"]:.1f}</b></span>'
                       f'<span><i class="k m"></i>Market <b>{g["mkt_total"]:g}</b></span>')
         cards.append(
-            f'<article class="card" data-kick="{kick.isoformat()}" data-day="{day}" data-name="{g["away"]} at {g["home"]}">'
+            f'<article class="card" data-kick="{kick.isoformat()}" data-day="{day}" data-name="{g["away"]} at {g["home"]}" data-away="{g["away"]}" data-home="{g["home"]}">'
             f'<div class="ch"><span class="m">{g["away"]} @ {g["home"]}{tags}</span><span class="t">{day} · {tm}</span></div>'
             f'<span class="final" data-game="{g["id"]}"></span>'
             f'<div class="mk"><div class="name">Spread</div>{picks_theme.strip("spread", mdl_m, mkt_m, None, g["away"], g["home"])}<div class="vals">{spread_vals}</div></div>'
@@ -284,6 +333,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <section aria-labelledby="up"><h2 id="up">Upcoming</h2>
 <div class="nextbar"><span class="lab">Next kickoff</span><b id="nextwho">{html.escape(nxt_txt)}</b><span class="cd" id="cd"></span></div>
 <div class="chips" role="group" aria-label="Filter by day" style="margin:12px 0">{chips}</div>
+<p class="livestat" id="livestat" aria-live="polite"></p>
 <div class="legend" style="margin-bottom:10px"><span><i class="k d"></i>Model</span><span><i class="k m"></i>Market</span><span><i class="k a"></i>Result</span><span>Shaded stretch = the gap</span></div>
 <div class="board">{''.join(cards)}</div></section>
 <ul class="notes">
