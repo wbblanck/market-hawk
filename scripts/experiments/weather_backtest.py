@@ -31,6 +31,20 @@ market checks against the nflverse total line (close-like, capture time unknown;
 
     python -m nfl_market.data.nflverse_ext --last-season 2024   # once (EPA / QB panels for the v2 models)
     python scripts/experiments/weather_backtest.py
+
+Forecast mode (``--forecast``, added 2026-11-29 after the recorded-weather run): the honest version. Weather at
+test games is the DAY-AHEAD forecast archived by Open-Meteo's Previous Runs API (model JMA GSM, the only model
+with wind and precipitation archived back to 2018; ``*_previous_day1`` = the run issued 24-47 h before the hour),
+averaged over the hours kickoff .. kickoff + 2 h at the stadium (``nfl_market.data.stadiums``). Files:
+``data/raw/forecasts/<stadium_id>.json.gz`` (gitignored; fetched 2026-11-29). Pre-registered before scoring:
+forecast rain/snow = summed precipitation over those 3 hours >= 1.0 mm; wind, wind_10 and cold as above.
+Models (test seasons 2019-2024, the seasons where forecasts exist for both training and test rows):
+* ``ridge_wx`` / ``xgb_wx``      recorded weather everywhere (optimistic reference, same as above)
+* ``ridge_wxfc`` / ``xgb_wxfc``  trained on recorded weather, test games use the forecast (what we could do live)
+* ``ridge_fc``                   forecast weather for train and test; rows before Sep 2018 have none (NaN imputed)
+The market checks are repeated with forecast weather in place of recorded weather.
+
+    python scripts/experiments/weather_backtest.py --forecast --seasons 2019-2024
 """
 from __future__ import annotations
 
@@ -63,6 +77,10 @@ WX_COLUMNS: tuple[str, ...] = ("wx_outdoor", "wx_wind", "wx_wind_10", "wx_cold",
 PRECIP = re.compile(r"rain|snow|shower|drizzle|sleet|flurr", re.I)
 NOT_PRECIP = re.compile(r"chance|no rain|0 ?%|0 percent", re.I)
 WX: pd.DataFrame | None = None  # game_id -> weather features, set in main()
+WX_FC: pd.DataFrame | None = None  # game_id -> forecast weather features (forecast mode)
+FC_DIR = ROOT / "data" / "raw" / "forecasts"
+FC_PRECIP_MM = 1.0
+FC_HOURS = 3
 
 
 # ------------------------------------------------------------------ data
@@ -108,26 +126,79 @@ def weather_features(games: pd.DataFrame, wtext: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def forecast_features(games: pd.DataFrame) -> pd.DataFrame:
+    """Day-ahead forecast weather per game (outdoor games with an archived forecast; others neutral/NaN)."""
+    import gzip
+
+    raw = pd.read_csv(ROOT / "data" / "raw" / "nflverse_games.csv", usecols=["game_id", "stadium_id"])
+    g = games[["game_id", "roof", "kickoff_utc"]].merge(raw, on="game_id", how="left")
+    outdoor = g["roof"].astype("string").str.lower().eq("outdoors").fillna(False)
+    vals = {}
+    for sid, grp in g[outdoor].groupby("stadium_id"):
+        f = FC_DIR / f"{sid}.json.gz"
+        if not f.exists():
+            continue
+        h = pd.DataFrame(json.load(gzip.open(f, "rt"))["hourly"])
+        h["time"] = pd.to_datetime(h["time"], utc=True)
+        h = h.set_index("time").sort_index()
+        for gid, k in zip(grp["game_id"], grp["kickoff_utc"]):
+            k = k.floor("h")
+            w = h.loc[k:k + pd.Timedelta(hours=FC_HOURS - 1)]
+            if len(w) < FC_HOURS or w.isna().any().any():
+                continue
+            vals[gid] = (w["wind_speed_10m_previous_day1"].mean(), w["temperature_2m_previous_day1"].mean(),
+                         float(w["precipitation_previous_day1"].sum() >= FC_PRECIP_MM))
+    out = pd.DataFrame(index=g["game_id"].to_numpy(), columns=list(WX_COLUMNS), dtype=float)
+    out["wx_outdoor"] = outdoor.to_numpy(float)
+    for c in ("wx_wind", "wx_wind_10", "wx_cold", "wx_precip"):
+        out.loc[~outdoor.to_numpy(), c] = 0.0
+    if vals:
+        v = pd.DataFrame.from_dict(vals, orient="index", columns=["wind", "temp", "precip"])
+        out.loc[v.index, "wx_wind"] = v["wind"]
+        out.loc[v.index, "wx_wind_10"] = np.maximum(v["wind"] - 10, 0)
+        out.loc[v.index, "wx_cold"] = np.maximum(40 - v["temp"], 0)
+        out.loc[v.index, "wx_precip"] = v["precip"]
+    return out
+
+
 class WxMixin:
-    """Joins the game-level weather columns onto a FeatureModel's point-in-time features."""
+    """Joins the game-level weather columns onto a FeatureModel's point-in-time features.
+
+    ``train_wx`` / ``test_wx`` name the table ("rec" = recorded, "fc" = forecast) used for training rows and
+    for predicted games.
+    """
+
+    train_wx = "rec"
+    test_wx = "rec"
+    _predicting = False
+
+    def predict(self, games):
+        self._predicting = True
+        try:
+            return super().predict(games)
+        finally:
+            self._predicting = False
 
     def _all_features(self, hist, rows):
         base = super()._all_features(hist, rows)
-        wx = WX.reindex(rows["game_id"].to_numpy())
+        which = self.test_wx if self._predicting else self.train_wx
+        wx = (WX if which == "rec" else WX_FC).reindex(rows["game_id"].to_numpy())
         wx.index = base.index
         return base.join(wx)
 
 
 class WxRidge(WxMixin, RidgeModel):
-    def __init__(self, model_id="ridge_wx"):
+    def __init__(self, model_id="ridge_wx", train_wx="rec", test_wx="rec"):
         super().__init__(model_id=model_id, extra=EXTERNAL_COLUMNS)
         self.features = self.features + WX_COLUMNS
+        self.train_wx, self.test_wx = train_wx, test_wx
 
 
 class WxXGB(WxMixin, XGBModel):
-    def __init__(self, model_id="xgb_wx"):
+    def __init__(self, model_id="xgb_wx", train_wx="rec", test_wx="rec"):
         super().__init__(model_id=model_id, extra=EXTERNAL_COLUMNS)
         self.features = self.features + WX_COLUMNS
+        self.train_wx, self.test_wx = train_wx, test_wx
 
 
 # ---------------------------------------------------------------- scoring
@@ -179,10 +250,11 @@ def subgroup(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def line_vs_weather(games: pd.DataFrame, lines: pd.DataFrame, seasons) -> tuple[pd.DataFrame, pd.DataFrame]:
+def line_vs_weather(games: pd.DataFrame, lines: pd.DataFrame, seasons, wx=None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """(a) how far the line moves with weather; (b) does weather predict the line's miss?"""
+    wx = WX if wx is None else wx
     d = games[games.season.isin(seasons)][["game_id", "season", "home_score", "away_score"]].merge(
-        lines[["game_id", "total_line"]], on="game_id").join(WX, on="game_id")
+        lines[["game_id", "total_line"]], on="game_id").join(wx, on="game_id")
     d["total"] = d.home_score + d.away_score
     d = d.dropna(subset=["total_line", "total"])
     out = d[(d.wx_outdoor == 1)].dropna(subset=list(WX_COLUMNS))
@@ -218,13 +290,16 @@ def md(df: pd.DataFrame, nd=3) -> str:
 
 
 PAIRS = [("ridge_wx", "ridge_v2"), ("xgb_wx", "xgb_v2")]
+FC_PAIRS = [("ridge_wx", "ridge_v2"), ("ridge_wxfc", "ridge_v2"), ("ridge_fc", "ridge_v2"), ("xgb_wx", "xgb_v2"),
+            ("xgb_wxfc", "xgb_v2"), ("ridge_wxfc", "ridge_wx")]
 
 
 def main():
-    global WX
+    global WX, WX_FC
     ap = argparse.ArgumentParser()
     ap.add_argument("--seasons", default="2015-2024")
     ap.add_argument("--bootstrap", type=int, default=2000)
+    ap.add_argument("--forecast", action="store_true", help="add the day-ahead forecast variants")
     args = ap.parse_args()
     a, _, b = args.seasons.partition("-")
     seasons = list(range(int(a), int(b or a) + 1))
@@ -236,8 +311,15 @@ def main():
     assert not is_holdout(games["game_id"]).any()
     wtext = pbp_weather_text(sorted(games.season.unique()))
     WX = weather_features(games, wtext)
-
+    pairs = PAIRS
     models = [ridge_v2(), WxRidge(), xgb_v2(), WxXGB()]
+    if args.forecast:
+        global OUT_MD, OUT_PRED
+        OUT_MD = OUT_MD.with_name("weather_forecast_backtest.md")
+        OUT_PRED = OUT_PRED.with_name("weather_fc_oof_predictions.parquet")
+        WX_FC = forecast_features(games)
+        models += [WxRidge("ridge_wxfc", "rec", "fc"), WxRidge("ridge_fc", "fc", "fc"), WxXGB("xgb_wxfc", "rec", "fc")]
+        pairs = FC_PAIRS
     preds = run_walkforward(games, models, seasons, verbose=True)
     preds.attrs = {}
     OUT_PRED.parent.mkdir(parents=True, exist_ok=True)
@@ -248,18 +330,46 @@ def main():
     df = df.join(WX, on="game_id")
     pooled = metrics_table(preds, games, by=("model_id",))
     boots = []
-    for cand, base in PAIRS:
+    for cand, base in pairs:
         for metric in ("abs_total", "abs_margin", "logloss_win"):
             boots.append(paired_bootstrap(preds, games, cand, base, metric, B=args.bootstrap))
     outdoor_ids = set(WX.index[(WX.wx_outdoor == 1) & (WX.wx_wind >= 15)])
     windy = preds[preds.game_id.isin(outdoor_ids)]
-    for cand, base in PAIRS:
+    for cand, base in pairs:
         r = paired_bootstrap(windy, games, cand, base, "abs_total", B=args.bootstrap)
         boots.append({**r, "metric": "abs_total (outdoor, wind >= 15 only)"})
     boots = pd.DataFrame(boots)
     bl = beyond_line(df.dropna(subset=["total_line"]))
     sg = subgroup(df)
     lw, lwt = line_vs_weather(games, lines, seasons)
+    fc_md = []
+    if args.forecast:
+        flw, flwt = line_vs_weather(games, lines, seasons, WX_FC)
+        tg = games.loc[games.season.isin(seasons), "game_id"]
+        a, b = WX.reindex(tg), WX_FC.reindex(tg)
+        m = (a.wx_outdoor == 1) & a.wx_wind.notna() & b.wx_wind.notna()
+        agree = {"outdoor games with both": int(m.sum()),
+                 "corr(forecast wind, recorded wind)": round(float(a.wx_wind[m].corr(b.wx_wind[m])), 3),
+                 "mean recorded wind": round(float(a.wx_wind[m].mean()), 2),
+                 "mean forecast wind": round(float(b.wx_wind[m].mean()), 2),
+                 "forecast rain/snow share": round(float(b.wx_precip[m].mean()), 3),
+                 "recorded rain/snow share": round(float(a.wx_precip[m].mean()), 3),
+                 "both rain/snow": int(((a.wx_precip == 1) & (b.wx_precip == 1))[m].sum())}
+        # windy bucket by forecast
+        fwindy = set(WX_FC.index[(WX_FC.wx_outdoor == 1) & (WX_FC.wx_wind >= 15)])
+        fb = []
+        for cand, base in pairs:
+            r = paired_bootstrap(preds[preds.game_id.isin(fwindy)], games, cand, base, "abs_total", B=args.bootstrap)
+            fb.append({**r, "metric": "abs_total (FORECAST wind >= 15 only)"})
+        dff = df.drop(columns=list(WX_COLUMNS)).join(WX_FC, on="game_id")
+        fc_md = [
+            "## Forecast vs recorded weather (test games)", "", f"{json.dumps(agree)}", "",
+            "## Bootstrap on games with forecast wind >= 15 mph", "", md(pd.DataFrame(fb), 4), "",
+            "## Totals bias and MAE by FORECAST weather", "", md(subgroup(dff), 2), "",
+            "## Does the line already price the FORECAST? (outdoor test games)", "",
+            "Same regression as above with day-ahead forecast weather. This is the honest edge test: it uses only"
+            " what was known a day before kickoff.", "", md(flw), "", md(flwt, 2), "",
+        ]
 
     test = WX.loc[WX.index.isin(games.loc[games.season.isin(seasons), "game_id"])]
     od = test[test.wx_outdoor == 1]
@@ -288,6 +398,7 @@ def main():
         "Coefficients per unit: wind per mph, wind_10 per mph above 10, cold per degree below 40 F, precip"
         " rain/snow flag. A coefficient near zero in the last row means the line already prices that factor.", "",
         md(lw), "", md(lwt, 2), "",
+        *fc_md,
     ]
     OUT_MD.parent.mkdir(parents=True, exist_ok=True)
     OUT_MD.write_text("\n".join(lines_md))
