@@ -15,7 +15,7 @@ rows (`run_walkforward.py`) use recorded weather, which is slightly optimistic f
 ## Live: bad-weather guard on total bets
 
 `scripts/price_slate.py --record-bets` looks up the hourly forecast for every outdoor game it prices
-(`nfl_market.data.weather`) and records **no total bets** when the forecast for kickoff .. kickoff + 2 h shows
+(`nfl_market.data.weather`) and records **no total bets** when the forecast for kickoff .. kickoff + 3 h (about the whole game) shows
 wind >= 15 mph or >= 1.0 mm of rain/snow. Before ridge_v3 the models ignored weather and their totals ran high in
 those games (2015-2024: about +3 points in 15+ mph wind, +5 in rain/snow;
 `docs/results/experiments/weather_backtest.md`). The guard stays on with ridge_v3 because weather did not

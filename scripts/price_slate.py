@@ -16,7 +16,8 @@ Steps (all point in time at ``--as-of``, default now):
 4. ``--record-bets``: compute edges on the stored quotes, size paper stakes
    (``settings.stake_policy()``) and append them to the paper bet log. Paper only.
    Bad-weather guard (``nfl_market.data.weather``): no total bets on outdoor games whose stadium forecast
-   shows wind >= 15 mph or >= 1 mm of rain/snow over the first three hours, because the models do not use
+   shows wind >= 15 mph or >= 1 mm of rain/snow over kickoff to kickoff + 3 h (or, with --nflweather-dir, NFLWeather says
+   rain or wind), because the models do not use
    weather yet. ``--weather-dir`` reads saved Open-Meteo JSON (``<stadium_id>.json``) instead of fetching;
    ``--weather off`` disables the guard. Forecasts are written to ``weather_forecasts.csv`` next to the db.
 
