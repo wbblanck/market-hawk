@@ -186,7 +186,10 @@ def _card(r: dict) -> str:
     ko = pd.Timestamp(r["kick"]).tz_convert("America/New_York").strftime("%a %b %-d")
     h, a = r["home"], r["away"]
     win_side = h if r["margin"] > 0 else a if r["margin"] < 0 else "Tie"
-    out = [f'<article class="card"><div class="ch"><span class="m">{a} @ {h}</span><span class="t">{ko} · Final {html.escape(final_span(r))}</span></div>']
+    lean = None
+    if r.get("fair_home_spread") is not None and r.get("mkt_home_spread") is not None and abs(r["fair_home_spread"] - r["mkt_home_spread"]) >= 0.5:
+        lean = "home" if r["fair_home_spread"] < r["mkt_home_spread"] else "away"
+    out = [f'<article class="card">{picks_theme.matchup(a, h, lean)}<div class="ch"><span class="m">{a} @ {h}</span><span class="t">{ko} · Final {html.escape(final_span(r))}</span></div>']
     if r.get("mkt_home_spread") is not None:
         mdl = None if r.get("fair_home_spread") is None else -r["fair_home_spread"]
         out.append('<div class="mk"><div class="name">Spread</div>'

@@ -67,3 +67,13 @@ def test_scorecard_parses_the_walkforward_table():
     rows, _ = picks_theme.parse_scorecard(md)
     assert [r["model_id"] for r in rows] == ["ridge_v2", "BENCHMARK: line"]
     assert "none has beaten the market" in picks_theme.scorecard_html(md)
+
+
+def test_logos_cover_every_team_and_aliases():
+    import picks_theme, team_logos
+    assert len(team_logos.LOGOS) == 32
+    for ab in ("LA", "WSH", "KC", "WAS"):
+        assert picks_theme.logo(ab).startswith("<svg")
+    assert picks_theme.logo("XXX") == ""
+    m = picks_theme.matchup("ATL", "MIN", "away")
+    assert m.count('class="tm lean"') == 1 and "Model leans" in m

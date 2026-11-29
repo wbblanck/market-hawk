@@ -250,7 +250,7 @@ def heat_table(games_out: list[dict]) -> str:
         s_txt = None if gs is None else f'{g["home"] if gs > 0 else g["away"]} {abs(gs):.1f}'
         t_txt = None if gt is None else f'{"Over" if gt > 0 else "Under"} {abs(gt):.1f}'
         e_txt = None if ev is None else f"{ev*100:+.0f}%"
-        body.append(f'<tr><td><a href="#g-{g["id"]}">{g["away"]} @ {g["home"]}</a><span class="t">{ko.strftime("%a %-I:%M %p")}</span></td>'
+        body.append(f'<tr><td><a href="#g-{g["id"]}"><span class="lgp">{picks_theme.logo(g["away"], "lg lgs")}{picks_theme.logo(g["home"], "lg lgs")}</span>{g["away"]} @ {g["home"]}</a><span class="t">{ko.strftime("%a %-I:%M %p")}</span></td>'
                     + cell(gs, rs.get(i), 1, s_txt) + cell(gt, rt.get(i), 2, t_txt) + cell(ev, re_.get(i), 3, e_txt) + "</tr>")
     return ('<div class="heat-wrap"><table class="heat"><caption class="fine" style="text-align:left;caption-side:top;margin-bottom:4px">'
             'Slate at a glance. Darker means a bigger gap between model and market. The small number is the rank among these games, 1 is biggest. '
@@ -272,6 +272,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
         mkt_m = -g["mkt_home_spread"]
         mdl_m = None if g["fair_home_spread"] is None else -g["fair_home_spread"]
         gap_s = mdl_m is not None and abs(mdl_m - mkt_m) >= 3
+        lean = None if mdl_m is None or abs(mdl_m - mkt_m) < 0.5 else ("home" if mdl_m > mkt_m else "away")
         gap_t = g["fair_total"] is not None and abs(g["fair_total"] - g["mkt_total"]) >= 3
         started = now >= kick - pd.Timedelta(minutes=15)
         bets = "".join(
@@ -304,6 +305,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
                       f'<span><i class="k m"></i>Market <b>{g["mkt_total"]:g}</b></span>')
         cards.append(
             f'<article class="card" id="g-{g["id"]}" data-kick="{kick.isoformat()}" data-day="{day}" data-name="{g["away"]} at {g["home"]}">'
+            f'{picks_theme.matchup(g["away"], g["home"], lean)}'
             f'<div class="ch"><span class="m">{g["away"]} @ {g["home"]}{tags}</span><span class="t">{day} · {tm}</span></div>'
             f'<span class="final" data-game="{g["id"]}"></span>'
             f'<div class="mk"><div class="name">Spread</div>{picks_theme.strip("spread", mdl_m, mkt_m, None, g["away"], g["home"])}<div class="vals">{spread_vals}</div></div>'
@@ -319,7 +321,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <title>Market Hawk</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
-<style>{PAGE_CSS}</style></head><body><div class="wrap">
+<style>{PAGE_CSS}</style></head><body>{picks_theme.logo_defs()}<div class="wrap">
 <header><p class="kicker">NFL paper picks</p><h1>Market Hawk</h1>
 <p class="sub">Where the model and the market disagree, game by game. Each strip below is one number line: the market is the teal bar, the model is the orange dot, and after the game the result lands as a dark diamond.</p>
 <p class="stamp">{html.escape(stamp)} Model ridge_v2 against DraftKings prices via ESPN. Paper bets are quarter-Kelly, capped at 1 unit on a 100-unit bankroll.</p></header>

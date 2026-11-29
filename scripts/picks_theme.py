@@ -295,3 +295,55 @@ def scorecard_html(md: str) -> str:
             '<div class="card"><p class="fine">Backtest over 2015 to 2024, about 2,700 games, each model re-fit week by week using only earlier games. '
             'Lower is better; the scale starts near the best score, so gaps look bigger than they are. '
             f'{verdict} ridge_v2, the model behind these picks, is highlighted.</p>' + "".join(blocks) + '</div></section>')
+
+
+# ---- team logos -------------------------------------------------------------
+import team_logos  # noqa: E402
+
+
+def _tk(abbr: str) -> str:
+    abbr = str(abbr).upper()
+    return team_logos.ALIASES.get(abbr, abbr)
+
+
+def logo_defs() -> str:
+    """One hidden <svg> holding every logo as a <symbol>; cards reference them with <use>."""
+    syms = "".join(f'<symbol id="lg-{k}" viewBox="{vb}">{svg}</symbol>' for k, (vb, svg) in team_logos.LOGOS.items())
+    return f'<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>{syms}</defs></svg>'
+
+
+def logo(abbr: str, cls: str = "lg") -> str:
+    k = _tk(abbr)
+    if k not in team_logos.LOGOS:
+        return ""
+    return f'<svg class="{cls}" aria-hidden="true" focusable="false"><use href="#lg-{k}"/></svg>'
+
+
+def matchup(away: str, home: str, lean: str | None = None) -> str:
+    """Big logo tiles for both teams. `lean` is 'away' or 'home': the side the model likes more than the market does."""
+    def side(ab: str, which: str) -> str:
+        c = team_logos.COLORS.get(_tk(ab), "#888")
+        on = ' lean' if lean == which else ''
+        badge = '<span class="lb">Model leans</span>' if lean == which else ''
+        return (f'<div class="tm{on}" style="--tc:{c}"><span class="tile">{logo(ab)}</span>'
+                f'<b>{ab}</b>{badge}</div>')
+    return f'<div class="mu">{side(away, "away")}<span class="at">@</span>{side(home, "home")}</div>'
+
+
+LOGO_CSS = """
+.mu{display:flex;align-items:flex-start;justify-content:center;gap:12px;margin:2px 0 4px}
+.mu .at{font-family:var(--mono);font-size:.8rem;color:var(--muted);align-self:center;padding-top:0}
+.tm{display:flex;flex-direction:column;align-items:center;gap:4px;flex:1;max-width:150px;min-width:0}
+.tm b{font-family:var(--display);font-size:1.05rem;font-weight:600}
+.tile{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:1.5/1;border-radius:10px;
+  background:color-mix(in srgb,var(--tc) 13%,var(--card));border:1px solid color-mix(in srgb,var(--tc) 30%,var(--line))}
+.tm.lean .tile{border-color:var(--model);border-width:2px;box-shadow:0 0 0 3px color-mix(in srgb,var(--model) 18%,transparent)}
+.lg{width:62%;height:78%;max-width:84px;max-height:84px;display:block}
+.lb{font-family:var(--mono);font-size:.62rem;letter-spacing:.06em;text-transform:uppercase;font-weight:600;color:#fff;background:var(--model);border-radius:3px;padding:1px 6px}
+.lgp{display:inline-flex;gap:3px;margin-right:8px;vertical-align:middle}
+.lg.lgs{width:24px;height:24px;max-width:none;max-height:none;flex:none}
+.heat td a{white-space:nowrap;display:inline-flex;align-items:center}
+.ch.top{align-items:center}
+@media (max-width:420px){.tm{max-width:42%}.lg{width:58%}}
+"""
+PAGE_CSS += LOGO_CSS
