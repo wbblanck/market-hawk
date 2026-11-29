@@ -295,6 +295,47 @@ def add_weather_unders(games_out: list[dict], forecasts: pd.DataFrame | None, no
     return n
 
 
+EARLY_TOTAL_EDGE = 1.0
+
+
+def add_model_numbers(games_out: list[dict], mp: pd.DataFrame | None) -> None:
+    """Attach the raw (un-anchored) model numbers from price_slate's ``model_predictions.csv``."""
+    if mp is None or mp.empty:
+        return
+    m = mp.drop_duplicates("game_id", keep="last").set_index("game_id")
+    for g in games_out:
+        if g["id"] not in m.index:
+            continue
+        r = m.loc[g["id"]]
+        for k, c in (("raw_total", "raw_pred_total"), ("raw_home_margin", "raw_pred_margin"),
+                     ("w_total", "w_total"), ("w_margin", "w_margin")):
+            if c in r and pd.notna(r[c]):
+                g[k] = float(r[c])
+
+
+def add_early_totals(games_out: list[dict], now: pd.Timestamp) -> int:
+    """Early-totals forward test (Will, 2026-11-29): a 1-unit paper total on the raw model's side when it differs
+    from the market total by >= 1 point. Results keep the *earliest* such pick per game and score it by closing-line
+    value (did the total move our way by kickoff) as well as win/loss. Kept apart from the model's bets
+    (``early_total``, its own record in Results). Backtest lead: docs/results/experiments/anchor_totals_findings.md.
+    """
+    n = 0
+    for g in games_out:
+        if g.get("early_total") or g.get("raw_total") is None or now >= pd.Timestamp(g["kick"]) - pd.Timedelta(minutes=15):
+            continue
+        edge = g["raw_total"] - g["mkt_total"]
+        if abs(edge) < EARLY_TOTAL_EDGE:
+            continue
+        sel = "over" if edge > 0 else "under"
+        c = [c for c in g.get("cand", []) if c["market"] == "total" and c["sel"] == sel
+             and c["line"] is not None and np.isclose(c["line"], g["mkt_total"])]
+        if c:
+            g["early_total"] = dict(market="total", sel=sel, line=g["mkt_total"], odds=c[0]["odds"], stake=1.0,
+                                    raw_total=round(g["raw_total"], 2), at=now.isoformat())
+            n += 1
+    return n
+
+
 def add_watch_list(games_out: list[dict], now: pd.Timestamp) -> int:
     """Note picks that fall into a segment-search watch-list segment (Will, 2026-11-29).
 
@@ -338,6 +379,11 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
         wxu = (f'<div class="bet"><span class="pick">Under {wu["line"]:g}</span> <span class="odds">{odds(wu["odds"])}</span>'
                '<span class="meta">Weather under: bad-weather forecast, tracked separately from the model · 1 unit</span></div>'
                if wu else "")
+        et = g.get("early_total")
+        if et:
+            wxu += (f'<div class="bet"><span class="pick">{et["sel"].capitalize()} {et["line"]:g}</span> '
+                    f'<span class="odds">{odds(et["odds"])}</span><span class="meta">Early total: model alone says '
+                    f'{et["raw_total"]:.1f}; scored on whether the line moves our way by kickoff, tracked separately · 1 unit</span></div>')
         ml = [c for c in g.get("cand", []) if c["market"] == "moneyline" and c["ev"] >= 0.02]
         if ml and not any(b["market"] == "moneyline" for b in g["bets"]):
             c = max(ml, key=lambda z: z["ev"])
@@ -375,6 +421,11 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
                        f'<span><i class="k m"></i>Market <b>{html.escape(spread_text(g["home"], g["away"], g["mkt_home_spread"]))}</b> {odds(g["mkt_spread_odds"])}</span>')
         total_vals = (f'<span><i class="k d"></i>Model <b>{g["fair_total"]:.1f}</b></span>'
                       f'<span><i class="k m"></i>Market <b>{g["mkt_total"]:g}</b></span>')
+        if g.get("raw_total") is not None:
+            total_vals += f'<span class="fine">Model alone {g["raw_total"]:.1f}</span>'
+        if g.get("raw_home_margin") is not None:
+            spread_vals += (f'<span class="fine">Model alone '
+                            f'{html.escape(spread_text(g["home"], g["away"], -g["raw_home_margin"]))}</span>')
         cards.append(
             f'<article class="card" id="g-{g["id"]}" data-kick="{kick.isoformat()}" data-day="{day}" data-name="{g["away"]} at {g["home"]}">'
             f'{picks_theme.matchup(g["away"], g["home"], lean)}'
@@ -399,13 +450,14 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <p class="stamp">{html.escape(stamp)} Model ridge_v3 (with stadium weather forecasts) against DraftKings prices via ESPN. Paper bets are quarter-Kelly, capped at 1 unit on a 100-unit bankroll.</p></header>
 <div class="warn"><b>Treat these as a test of the plumbing, not as betting advice.</b>
 <p>In the 2015 to 2024 backtest the model is a little better than the old one but still not better than the closing line. It now sees the stadium weather forecast, which made its totals more accurate in the backtest but did not beat the line. It sees nothing from the 2025 season (held out on purpose), and the injury data is whatever nflverse had at pricing time. Total bets are skipped on outdoor games forecast for 15+ mph wind or rain.</p>
-<p>The edges below are far too large to be real in NFL markets. They mostly show where the market knows something the model does not.</p></div>
+<p>Since Nov 29 the model's numbers are blended with the market before edges are worked out (the backtest showed its raw disagreement with the line is mostly noise): about 10% model near kickoff, up to about 30-45% six days out. "Model alone" shows the unblended number.</p></div>
 <details class="how"><summary>How to read this page</summary>
 <p><b>The strip.</b> Each game has one number line for the spread and one for the total. The teal bar is where the market (DraftKings) has the line. The orange dot is where the model thinks the line should be. The shaded stretch between them is the disagreement. After a game ends, a dark diamond shows what actually happened.</p>
 <p><b>Spread side.</b> On the spread strip, right means the home team is favoured by more and left means the away team is. The thin tick in the middle is a pick'em game.</p>
 <p><b>Paper bets.</b> When the model's edge over the price is at least 2%, the page records a pretend 1-unit bet. Nothing is ever staked. "Units" is the profit or loss on those pretend bets: a win at +200 is +2.00 units, a loss is -1.00.</p>
 <p><b>Status.</b> Open means a paper bet could still be recorded. Locked means kickoff is within 15 minutes or has passed. Final means the score is in and the bet is settled in Results.</p>
 <p><b>Big gap.</b> The model and market differ by 3 points or more. That usually means the market knows something the model cannot see, so treat it as a question, not an opportunity.</p>
+<p><b>Early total.</b> When the model alone differs from the market total by a point or more, the page notes a 1-unit paper total. Its record is kept separately and judged mainly on whether the line moves toward it by kickoff (closing-line value), which the backtest suggested it might.</p>
 <p><b>Watch list.</b> The game falls into a pattern that looked good in the 2015 to 2024 backtest (Monday night and primetime unders, the model's side when a team is off a bye, the away team when the total is 49 or more). None of them passed the statistical checks, so they are noted as separate 1-unit paper picks to see whether they hold up, not counted in the model's record.</p>
 <p><b>What it cannot see.</b> Injuries other than the listed starting quarterback, and the 2025 season, which is held out on purpose. Weather comes from the stadium forecast at pricing time.</p></details>
 {results}
@@ -447,7 +499,10 @@ def main(argv=None) -> int:
     games_out = collect(a.db)
     fc_path = Path(a.db).with_name("weather_forecasts.csv")
     forecasts = pd.read_csv(fc_path) if fc_path.exists() else None
+    mp_path = Path(a.db).with_name("model_predictions.csv")
+    add_model_numbers(games_out, pd.read_csv(mp_path) if mp_path.exists() else None)
     explain = explain_all(games_out, now, forecasts)
+    n_et = add_early_totals(games_out, now)
     n_wx = add_weather_unders(games_out, forecasts, now)
     n_wl = add_watch_list(games_out, now)
     stamp = f"Updated {now.astimezone(ET).strftime('%a %b %-d at %-I:%M %p ET')}."
@@ -458,7 +513,7 @@ def main(argv=None) -> int:
     results = results_for(a.picks_dir, stamp)
     Path(a.out).write_text(build(games_out, explain, stamp, results, ctx))
     print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out)} paper bets, "
-          f"{n_wx} weather unders, {n_wl} watch-list notes")
+          f"{n_wx} weather unders, {n_wl} watch-list notes, {n_et} early totals")
     return 0
 
 
