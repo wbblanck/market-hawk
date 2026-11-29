@@ -8,6 +8,7 @@ Market Hawk reads three nflverse datasets, all from GitHub releases of
 | schedules `games.csv` | `nfl_market.data.games` | 1999 onward | games, scores, label times |
 | play-by-play `play_by_play_<season>.parquet` | `nfl_market.data.nflverse_ext` | 1999 onward | EPA team form, QB dropbacks and EPA |
 | injuries `injuries_<season>.parquet` | `nfl_market.data.nflverse_ext` | 2009 onward | pre-game QB status |
+| play-by-play (drives panel) | `nfl_market.data.nflverse_drives` | 1999 onward | exploratory special-teams, explosive-play, third-down and points-per-drive features only (`scripts/experiments/drives_backtest.py`) |
 
 2025 (the locked holdout) is never downloaded. Play-by-play is reduced to small panels on download and the raw
 file deleted; everything lives under `data/raw/` (gitignored). Build or refresh the panels with:
