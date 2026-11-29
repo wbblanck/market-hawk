@@ -184,6 +184,13 @@ def weather_guard(edges: pd.DataFrame, fc: pd.DataFrame) -> pd.DataFrame:
     return kept
 
 
+def side_bet_edges(edges: pd.DataFrame, side_bets: str = "spread") -> pd.DataFrame:
+    """Drop moneyline candidates before staking when side bets are spread-only (totals untouched)."""
+    if side_bets == "best" or edges is None or edges.empty:
+        return edges
+    return edges[edges["market"] != "moneyline"].reset_index(drop=True)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--as-of", default=None, help="pricing time (UTC); default now")
@@ -194,6 +201,9 @@ def main(argv=None) -> int:
     ap.add_argument("--oof", default=None, help="OOF predictions for the distribution fit")
     ap.add_argument("--db", default=settings.database_path)
     ap.add_argument("--record-bets", action="store_true", help="size and record paper bets on current edges")
+    ap.add_argument("--side-bets", choices=("spread", "best"), default="spread",
+                    help="paper side bets: spread only (default, Will 2026-11-29) or the higher-EV of spread and "
+                         "moneyline; moneyline value is still priced and shown on the page")
     ap.add_argument("--weather", default="auto", choices=["auto", "off"],
                     help="bad-weather guard on total bets (auto = fetch or read stadium forecasts)")
     ap.add_argument("--weather-dir", default=None, help="saved Open-Meteo forecasts, <stadium_id>.json")
@@ -237,6 +247,7 @@ def main(argv=None) -> int:
                               stake_policy=settings.stake_policy(), close_policy=settings.close_policy())
         if args.weather != "off":
             edges = weather_guard(edges, forecasts)
+        edges = side_bet_edges(edges, args.side_bets)
         log = BetLogStore(args.db, settings.close_policy())
         bets = []
         for mid in sorted(edges["model_id"].unique()) if not edges.empty else []:
