@@ -8,6 +8,7 @@ Market Hawk reads three nflverse datasets, all from GitHub releases of
 | schedules `games.csv` | `nfl_market.data.games` | 1999 onward | games, scores, label times |
 | play-by-play `play_by_play_<season>.parquet` | `nfl_market.data.nflverse_ext` | 1999 onward | EPA team form, QB dropbacks and EPA |
 | injuries `injuries_<season>.parquet` | `nfl_market.data.nflverse_ext` | 2009 onward | pre-game QB status |
+| participation `pbp_participation_<season>.parquet` | `nfl_market.data.nflverse_charting` | 2018 onward (coverage tags) | exploratory matchup features only (`scripts/experiments/matchup_backtest.py`) |
 
 2025 (the locked holdout) is never downloaded. Play-by-play is reduced to small panels on download and the raw
 file deleted; everything lives under `data/raw/` (gitignored). Build or refresh the panels with:
@@ -20,7 +21,7 @@ python -m nfl_market.data.nflverse_ext --last-season 2026 --refresh 2026
 
 ## Licence and attribution
 
-nflverse data is released under CC-BY 4.0 (FTN charting, which we do not use, is CC-BY-SA 4.0). Attribution:
+nflverse data is released under CC-BY 4.0. FTN charting is CC-BY-SA 4.0; the participation file's coverage tags come from NFL Next Gen Stats for 2018-2022 and from FTN for 2023 on, and are used only in the exploratory matchup backtest (not in any production model). Attribution:
 "Data: nflverse (https://nflverse.nflverse.com), CC-BY 4.0." The underlying NFL data belongs to its owners.
 No nflverse data is committed to this public repo; only aggregate results are. Pro-Football-Reference-derived
 nflverse tables (snap counts, PFR advanced stats) are not used.
