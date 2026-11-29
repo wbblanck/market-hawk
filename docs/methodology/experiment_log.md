@@ -303,3 +303,33 @@ holdout access:    none
 decision:          nothing to adopt. Post-hoc watch list (primetime/MNF unders, model side off a bye, away team when
                    total 49+) only as forward-tracking candidates; awaiting Will.
 ```
+
+```
+experiment_id:     20261129-anchor-totals-01
+created_at_utc:    2026-11-29T22:15:00Z
+operator:          Claude (requested by Will)
+hypothesis:        (#1) starting from the opening line and letting the model only nudge it (blend w tuned on earlier
+                   seasons, or a ridge on result minus the opening line) is more accurate than ridge_v3 and its
+                   bets at the opening number beat the close; (#3) pace / play volume / neutral pass rate / total SD
+                   features make ridge_v3's totals more accurate and less compressed.
+target/grain/T:    margin and total; one row per game; T = kickoff - 24h (ridge_v3 family) or kickoff - 6 days
+                   (ridge_v2_open, honest at open)
+data:              nflverse games + panels (new team_game_pace panel); AusSportsBetting open/close lines (Pinnacle
+                   to Feb 2018, bet365 after; personal-use file kept local in data/raw, never committed)
+charter:           walk-forward 2015-2024 (2015 OOF only tunes blend weights), scored 2016-2024, 2,476 games
+success rule:      5 primary tests, Bonferroni (99% week-cluster bootstrap): P1/P2 ridge_v3_anch vs ridge_v3 abs
+                   error margin/total; P3 ridge_v3_pace vs ridge_v3 abs total error; P4/P5 mean CLV of
+                   ridge_v2_open_anch bets at the opening number with |edge| >= 1, spreads/totals.
+code/env/command:  scripts/experiments/asb_lines.py, anchor_oof.py (x4 models), anchor_backtest.py
+status:            completed
+results:           docs/results/experiments/anchor_totals_backtest.md (+ anchor_totals_findings.md). P1 passes
+                   (margin MAE -0.17 [-0.25, -0.08]) but the anchored margin is only as accurate as the opening line
+                   itself (9.93 vs 9.91); P2 fails (-0.02); P3 fails (+0.00); P4 fails (+0.29, 99% CI incl. 0); P5
+                   untestable (9 bets: the tuned total weight is ~0.1). ridge_v3 totals are not mis-scaled
+                   (calibration slope 0.99); P(over) at the close is worse than a coin for every model. Post-hoc
+                   lead: the honest-at-open model's own bets at the opening total beat the close by 0.57 pts
+                   (95% CI 0.46-0.68), every season, on Pinnacle opens too, vs 0.18 for a naive control.
+holdout access:    none
+decision:          nothing adopted; default stays ridge_v3. Proposed to Will: shrink paper-pick prices toward the
+                   market, and a forward test of early totals bets scored by CLV against our captured close.
+```

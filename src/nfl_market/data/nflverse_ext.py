@@ -46,9 +46,38 @@ EXT_DIR = REPO_ROOT / "data" / "raw" / "nflverse_ext"
 FIRST_PBP_SEASON = 1999
 FIRST_INJURY_SEASON = 2009
 PBP_COLUMNS = ["game_id", "season", "posteam", "defteam", "pass", "rush", "epa", "success", "qb_dropback",
-               "qb_epa", "id", "weather"]
+               "qb_epa", "id", "weather", "qtr", "down", "score_differential", "game_seconds_remaining", "drive"]
 TEAM_PANEL, QB_PANEL, INJURY_PANEL = "team_game_epa.parquet", "qb_game.parquet", "injuries.parquet"
 WEATHER_PANEL = "game_weather.parquet"
+PACE_PANEL = "team_game_pace.parquet"
+#: neutral situation for pace / pass-rate: quarters 1-3, downs 1-2, score within 10
+NEUTRAL_MAX_SCORE_DIFF = 10
+#: seconds between consecutive snaps of one drive above this are dropped (timeouts, reviews, quarter breaks)
+MAX_SNAP_GAP = 60
+
+
+def reduce_pace(pbp: pd.DataFrame, season: int) -> pd.DataFrame:
+    """Team-game pace panel: neutral-situation snaps, pass snaps and seconds between snaps (offense side).
+
+    Neutral = quarters 1-3, downs 1-2, |score differential| <= 10. Seconds per snap: game clock elapsed to the
+    team's next pass/rush snap on the same drive and quarter (gaps over ``MAX_SNAP_GAP`` s dropped).
+    """
+    cols = ["game_id", "team", "season", "neutral_snaps", "neutral_pass", "neutral_secs", "neutral_secs_n"]
+    need = {"qtr", "down", "score_differential", "game_seconds_remaining", "drive"}
+    if not need <= set(pbp.columns):
+        return pd.DataFrame(columns=cols)
+    p = pbp[pbp["posteam"].notna() & ((pbp["pass"] == 1) | (pbp["rush"] == 1))].copy()
+    p = p.sort_values(["game_id", "game_seconds_remaining"], ascending=[True, False], kind="stable")
+    nxt = p.groupby(["game_id", "posteam", "drive", "qtr"])["game_seconds_remaining"].shift(-1)
+    gap = p["game_seconds_remaining"] - nxt
+    p["gap"] = gap.where((gap >= 0) & (gap <= MAX_SNAP_GAP))
+    neutral = p["qtr"].le(3) & p["down"].isin([1, 2]) & p["score_differential"].abs().le(NEUTRAL_MAX_SCORE_DIFF)
+    n = p[neutral]
+    out = n.groupby(["game_id", "posteam"]).agg(
+        neutral_snaps=("pass", "size"), neutral_pass=("pass", lambda x: float((x == 1).sum())),
+        neutral_secs=("gap", "sum"), neutral_secs_n=("gap", "count")).reset_index().rename(columns={"posteam": "team"})
+    out["season"] = int(season)
+    return out[cols]
 
 
 def reduce_weather(pbp: pd.DataFrame, season: int) -> pd.DataFrame:
@@ -84,8 +113,7 @@ def _fetch(url: str, path: Path, timeout: float = 300.0) -> str:
     with httpx.stream("GET", url, follow_redirects=True, timeout=timeout) as r:
         r.raise_for_status()
         with open(path, "wb") as f:
-            for chunk in r.iter_bytes():
-                f.write(chunk)
+            f.writelines(r.iter_bytes())
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
@@ -128,12 +156,15 @@ def download(last_season: int, out_dir: str | Path = EXT_DIR, refresh_seasons: t
     old_qb = pd.read_parquet(out / QB_PANEL) if (out / QB_PANEL).exists() else pd.DataFrame(columns=["season"])
     old_inj = pd.read_parquet(out / INJURY_PANEL) if (out / INJURY_PANEL).exists() else pd.DataFrame(columns=["season"])
     old_wx = pd.read_parquet(out / WEATHER_PANEL) if (out / WEATHER_PANEL).exists() else pd.DataFrame(columns=["season"])
+    old_pace = pd.read_parquet(out / PACE_PANEL) if (out / PACE_PANEL).exists() else pd.DataFrame(columns=["season"])
     refresh = set(refresh_seasons)
     # a season needs play-by-play again unless both its EPA rows and its weather rows are cached
     refresh |= set(old_team.season.astype(int)) - set(old_wx.season.astype(int))
+    refresh |= set(old_team.season.astype(int)) - set(old_pace.season.astype(int))
     teams, qbs, injs = [old_team[~old_team.season.isin(refresh)]], [old_qb[~old_qb.season.isin(refresh)]], \
         [old_inj[~old_inj.season.isin(refresh)]]
     wxs = [old_wx[~old_wx.season.isin(refresh)]]
+    paces = [old_pace[~old_pace.season.isin(refresh)]]
     have_pbp, have_inj = set(teams[0].season.astype(int)), set(injs[0].season.astype(int))
     for s in _seasons(FIRST_PBP_SEASON, last_season):
         if s in have_pbp:
@@ -153,6 +184,7 @@ def download(last_season: int, out_dir: str | Path = EXT_DIR, refresh_seasons: t
         teams.append(t)
         qbs.append(q)
         wxs.append(reduce_weather(pbp, s))
+        paces.append(reduce_pace(pbp, s))
     for s in _seasons(FIRST_INJURY_SEASON, last_season):
         if s in have_inj:
             continue
@@ -169,10 +201,15 @@ def download(last_season: int, out_dir: str | Path = EXT_DIR, refresh_seasons: t
         inj["date_modified"] = pd.to_datetime(inj["date_modified"], utc=True, errors="coerce")
         injs.append(inj)
     banned = holdout_seasons()
-    for name, frames in ((TEAM_PANEL, teams), (QB_PANEL, qbs), (INJURY_PANEL, injs), (WEATHER_PANEL, wxs)):
+    for name, frames in ((TEAM_PANEL, teams), (QB_PANEL, qbs), (INJURY_PANEL, injs), (WEATHER_PANEL, wxs),
+                         (PACE_PANEL, paces)):
         df = pd.concat([f for f in frames if len(f)], ignore_index=True)
         if name == INJURY_PANEL:
-            from nfl_market.data.injury_snapshots import fill_report_times, first_seen, store_dir
+            from nfl_market.data.injury_snapshots import (
+                fill_report_times,
+                first_seen,
+                store_dir,
+            )
 
             store = store_dir(snapshot_store)
             seen = first_seen(store) if (store / "manifest.jsonl").exists() else None
@@ -182,6 +219,17 @@ def download(last_season: int, out_dir: str | Path = EXT_DIR, refresh_seasons: t
         df.to_parquet(out / name, index=False)
     man_path.write_text(json.dumps(manifest, indent=1, sort_keys=True))
     return out
+
+
+def load_pace_panel(out_dir: str | Path | None = None) -> pd.DataFrame:
+    """The team-game pace panel (``reduce_pace``); raises FileNotFoundError with the fix if missing."""
+    p = Path(out_dir or EXT_DIR) / PACE_PANEL
+    if not p.exists():
+        raise FileNotFoundError(f"{p} missing; run `python -m nfl_market.data.nflverse_ext`")
+    df = pd.read_parquet(p)
+    if df["season"].astype(int).isin(holdout_seasons()).any():
+        raise AssertionError("holdout season in nflverse pace panel")
+    return df
 
 
 def load_panels(out_dir: str | Path = EXT_DIR) -> dict[str, pd.DataFrame]:
