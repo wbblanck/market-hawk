@@ -139,3 +139,34 @@ def test_add_weather_unders_only_flagged_future_games():
     fc = pd.DataFrame({"game_id": ["A", "B", "C"], "bad_weather": [True, False, True]})
     n = bp.add_weather_unders(gs, fc, pd.Timestamp("2026-11-29T18:00:00Z"))
     assert n == 1 and gs[0]["wx_under"]["odds"] == -108 and "wx_under" not in gs[1] and "wx_under" not in gs[2]
+
+
+def test_watch_list_rules():
+    from nfl_market.markets.watch_list import watch_picks
+    base = dict(mkt_home_spread=-3.0, mkt_spread_odds=-110, fair_home_spread=-5.0, mkt_total=44.5, cand=[
+        dict(market="total", sel="under", line=44.5, odds=-105), dict(market="spread", sel="away", line=3.0, odds=-112)])
+    # Monday 8:15 PM ET: MNF + primetime under merged into one note
+    (w,) = watch_picks(dict(base, kick="2026-12-01T01:15:00+00:00"))
+    assert w["sel"] == "under" and w["rules"] == ["mnf_under", "prime_under"] and w["odds"] == -105
+    # Sunday 1 PM ET, nothing
+    assert watch_picks(dict(base, kick="2026-11-29T18:00:00+00:00"), 7, 7) == []
+    # off a bye: model's side (home, model -5 vs market -3)
+    (w,) = watch_picks(dict(base, kick="2026-11-29T18:00:00+00:00"), 14, 7)
+    assert (w["market"], w["sel"], w["line"], w["rules"]) == ("spread", "home", -3.0, ["bye_model"])
+    # total 49+: away team ATS at +3
+    (w,) = watch_picks(dict(base, mkt_total=49.5, kick="2026-11-29T18:00:00+00:00"), 7, 7)
+    assert (w["sel"], w["line"], w["odds"], w["rules"]) == ("away", 3.0, -112, ["total49_away"])
+
+
+def test_watch_list_graded_separately(tmp_path):
+    g = _game([dict(market="total", sel="over", line=41.5, odds=-110, p=0.6, ev=0.1, stake=1.0)])
+    g["watch"] = [dict(rules=["prime_under"], market="total", sel="under", line=41.5, odds=-110, stake=1.0)]
+    (tmp_path / "a.json").write_text(json.dumps([g]))
+    ts = pd.Timestamp("2026-11-29T10:00:00Z").timestamp()
+    os.utime(tmp_path / "a.json", (ts, ts))
+    scores = pd.DataFrame([dict(game_id="2026_12_AAA_BBB", home_score=20.0, away_score=17.0)])
+    (row,) = pr.grade(pr.load_ledger(tmp_path), scores)
+    assert row["graded_watch"][0]["result"] == "win"
+    assert (pr.summary([row])["w"], pr.summary([row])["l"]) == (0, 1)
+    h = pr.results_html([row], "Updated now.")
+    assert "Watch list" in h and "Primetime under 1-0-0" in h

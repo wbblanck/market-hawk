@@ -31,6 +31,7 @@ import picks_results
 import picks_theme
 from picks_theme import PAGE_CSS
 from nfl_market.data.games import load_games
+from nfl_market.markets import watch_list
 from nfl_market.models.explain import contributions, raw_facts, top_drivers
 
 ET = ZoneInfo("America/New_York")
@@ -294,6 +295,24 @@ def add_weather_unders(games_out: list[dict], forecasts: pd.DataFrame | None, no
     return n
 
 
+def add_watch_list(games_out: list[dict], now: pd.Timestamp) -> int:
+    """Note picks that fall into a segment-search watch-list segment (Will, 2026-11-29).
+
+    Kept apart from the model's bets (``watch``, its own record in Results); see ``nfl_market.markets.watch_list``.
+    Not recorded inside 15 minutes of kickoff. Returns the number of notes added.
+    """
+    sched = load_games().set_index("game_id")
+    n = 0
+    for g in games_out:
+        if "watch" in g or now >= pd.Timestamp(g["kick"]) - pd.Timedelta(minutes=15):
+            continue
+        hr = sched.at[g["id"], "home_rest"] if g["id"] in sched.index else None
+        ar = sched.at[g["id"], "away_rest"] if g["id"] in sched.index else None
+        g["watch"] = watch_list.watch_picks(g, hr, ar)
+        n += len(g["watch"])
+    return n
+
+
 def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: str = "", ctx=None) -> str:
     now = pd.Timestamp.now(tz="UTC")
     sc_path = ROOT / "docs" / "results" / "step3_walkforward.md"
@@ -319,6 +338,11 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
         wxu = (f'<div class="bet"><span class="pick">Under {wu["line"]:g}</span> <span class="odds">{odds(wu["odds"])}</span>'
                '<span class="meta">Weather under: bad-weather forecast, tracked separately from the model · 1 unit</span></div>'
                if wu else "")
+        wl = "".join(
+            f'<div class="bet"><span class="pick">{html.escape(pick_text(w["market"], w["sel"], w["line"], g))}</span> '
+            f'<span class="odds">{odds(w["odds"])}</span><span class="meta">Watch list: '
+            f'{html.escape(watch_list.label(w))}. Unproven pattern from the backtest, tracked separately · 1 unit</span></div>'
+            for w in g.get("watch") or [])
         if not bets and started:
             top = sorted(g["cand"], key=lambda z: -z["ev"])[:2]
             lean = "; ".join(f'{pick_text(c["market"], c["sel"], c["line"], g)} {odds(c["odds"])} (edge {c["ev"]*100:+.0f}%)' for c in top)
@@ -330,6 +354,8 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
             why = f'<details class="why"><summary>Why the model says this</summary><div class="body">{why_html(g, explain[g["id"]], ctx)}</div></details>'
         fs = spread_text(g["home"], g["away"], g["fair_home_spread"]) if g["fair_home_spread"] is not None else "n/a"
         tags = (' <span class="tag gapbig">Big gap</span>' if gap_s or gap_t else "")
+        if g.get("watch"):
+            tags += ' <span class="tag gapbig">Watch list</span>'
         if now < kick - pd.Timedelta(minutes=15):
             st, st_cls = "Open", "open"
         elif now < kick:
@@ -350,7 +376,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
             f'<span class="final" data-game="{g["id"]}"></span>'
             f'<div class="mk"><div class="name">Spread</div>{picks_theme.strip("spread", mdl_m, mkt_m, None, g["away"], g["home"])}<div class="vals">{spread_vals}</div></div>'
             f'<div class="mk"><div class="name">Total points</div>{picks_theme.strip("total", g["fair_total"], g["mkt_total"])}<div class="vals">{total_vals}</div></div>'
-            f'<div class="bets">{bets}{wxu}</div>{why}</article>')
+            f'<div class="bets">{bets}{wxu}{wl}</div>{why}</article>')
     chips = '<button class="chip" type="button" data-day="all" aria-pressed="true">All games</button>' + "".join(
         f'<button class="chip" type="button" data-day="{d}" aria-pressed="false">{d}</button>' for d in days)
     heat = heat_table(games_out)
@@ -374,6 +400,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <p><b>Paper bets.</b> When the model's edge over the price is at least 2%, the page records a pretend 1-unit bet. Nothing is ever staked. "Units" is the profit or loss on those pretend bets: a win at +200 is +2.00 units, a loss is -1.00.</p>
 <p><b>Status.</b> Open means a paper bet could still be recorded. Locked means kickoff is within 15 minutes or has passed. Final means the score is in and the bet is settled in Results.</p>
 <p><b>Big gap.</b> The model and market differ by 3 points or more. That usually means the market knows something the model cannot see, so treat it as a question, not an opportunity.</p>
+<p><b>Watch list.</b> The game falls into a pattern that looked good in the 2015 to 2024 backtest (Monday night and primetime unders, the model's side when a team is off a bye, the away team when the total is 49 or more). None of them passed the statistical checks, so they are noted as separate 1-unit paper picks to see whether they hold up, not counted in the model's record.</p>
 <p><b>What it cannot see.</b> Injuries other than the listed starting quarterback, and the 2025 season, which is held out on purpose. Weather comes from the stadium forecast at pricing time.</p></details>
 {results}
 <section aria-labelledby="up"><h2 id="up">Upcoming</h2>
@@ -416,6 +443,7 @@ def main(argv=None) -> int:
     forecasts = pd.read_csv(fc_path) if fc_path.exists() else None
     explain = explain_all(games_out, now, forecasts)
     n_wx = add_weather_unders(games_out, forecasts, now)
+    n_wl = add_watch_list(games_out, now)
     stamp = f"Updated {now.astimezone(ET).strftime('%a %b %-d at %-I:%M %p ET')}."
     if a.json:
         Path(a.json).write_text(json.dumps([dict(g, explain=explain.get(g["id"])) for g in games_out], indent=1, default=str))
@@ -424,7 +452,7 @@ def main(argv=None) -> int:
     results = results_for(a.picks_dir, stamp)
     Path(a.out).write_text(build(games_out, explain, stamp, results, ctx))
     print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out)} paper bets, "
-          f"{n_wx} weather unders")
+          f"{n_wx} weather unders, {n_wl} watch-list notes")
     return 0
 
 
