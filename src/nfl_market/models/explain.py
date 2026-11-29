@@ -1,4 +1,4 @@
-"""Plain-language drivers of a ridge model's prediction (``ridge_v1`` / ``ridge_v2``).
+"""Plain-language drivers of a ridge model's prediction (``ridge_v1`` / ``ridge_v2`` / ``ridge_v3``).
 
 The model is a standard-scaled ridge, so each prediction is exactly::
 
@@ -23,6 +23,7 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Rest, home field and schedule", ("rest", "rest_diff", "neutral", "div_game", "postseason", "is_dome",
                                        "is_retractable", "week", "gp_season")),
     ("League scoring environment", ("league_total_l256", "league_margin_l256", "level")),
+    ("Weather (forecast wind, cold, rain/snow)", ("wx_outdoor", "wx_wind", "wx_wind_10", "wx_cold", "wx_precip")),
 )
 
 
@@ -65,7 +66,8 @@ def raw_facts(model, games: pd.DataFrame) -> pd.DataFrame:
     """The unscaled inputs worth quoting (EPA, QB flag, Elo, rest) for each game."""
     cols = ["home_elo", "away_elo", "home_off_epa_l8", "away_off_epa_l8", "home_def_epa_l8", "away_def_epa_l8",
             "home_qb_out", "away_qb_out", "home_qb_epa", "away_qb_epa", "home_rest", "away_rest",
-            "home_pf_l8", "away_pf_l8", "home_pa_l8", "away_pa_l8"]
+            "home_pf_l8", "away_pf_l8", "home_pa_l8", "away_pa_l8",
+            "wx_outdoor", "wx_wind", "wx_cold", "wx_precip"]
     X = model._all_features(model.history_, games)
     return X[[c for c in cols if c in X.columns]]
 

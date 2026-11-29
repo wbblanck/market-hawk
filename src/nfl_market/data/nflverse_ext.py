@@ -14,6 +14,9 @@ Panels
                            counts, pass/rush splits. Plays = pass or rush with non-missing EPA.
 ``qb_game.parquet``        one row per (game_id, team, player_id): QB dropbacks and QB EPA.
 ``injuries.parquet``       nflverse injury rows (final weekly report), ``date_modified`` as UTC.
+``game_weather.parquet``   one row per game: the play-by-play ``weather`` text (recorded at the game, used for
+                           ``features.weather`` training rows; added 2026-11-29). Built for every season whose
+                           team panel exists, so older caches re-download play-by-play once.
 
 Leakage notes
 -------------
@@ -43,8 +46,31 @@ EXT_DIR = REPO_ROOT / "data" / "raw" / "nflverse_ext"
 FIRST_PBP_SEASON = 1999
 FIRST_INJURY_SEASON = 2009
 PBP_COLUMNS = ["game_id", "season", "posteam", "defteam", "pass", "rush", "epa", "success", "qb_dropback",
-               "qb_epa", "id"]
+               "qb_epa", "id", "weather"]
 TEAM_PANEL, QB_PANEL, INJURY_PANEL = "team_game_epa.parquet", "qb_game.parquet", "injuries.parquet"
+WEATHER_PANEL = "game_weather.parquet"
+
+
+def reduce_weather(pbp: pd.DataFrame, season: int) -> pd.DataFrame:
+    """game_id -> first non-empty play-by-play ``weather`` text of one season."""
+    if "weather" not in pbp.columns:
+        return pd.DataFrame(columns=["game_id", "season", "weather"])
+    # every game gets a row (weather None when the season has no text, e.g. 1999-2000), so the season counts as built
+    w = pbp.groupby("game_id", as_index=False)["weather"].first()
+    w["season"] = int(season)
+    return w[["game_id", "season", "weather"]]
+
+
+def load_weather_panel(out_dir: str | Path | None = None) -> pd.DataFrame:
+    """The game weather panel, or an empty frame (with a warning) if it has not been built."""
+    p = Path(out_dir or EXT_DIR) / WEATHER_PANEL
+    if not p.exists():
+        print(f"warning: {p} missing; run `python -m nfl_market.data.nflverse_ext` (rain/snow will be NaN)")
+        return pd.DataFrame(columns=["game_id", "season", "weather"])
+    w = pd.read_parquet(p)
+    if w["season"].astype(int).isin(holdout_seasons()).any():
+        raise AssertionError("holdout season in nflverse weather panel")
+    return w
 
 
 def _seasons(first: int, last: int) -> list[int]:
@@ -101,9 +127,13 @@ def download(last_season: int, out_dir: str | Path = EXT_DIR, refresh_seasons: t
     old_team = pd.read_parquet(out / TEAM_PANEL) if (out / TEAM_PANEL).exists() else pd.DataFrame(columns=["season"])
     old_qb = pd.read_parquet(out / QB_PANEL) if (out / QB_PANEL).exists() else pd.DataFrame(columns=["season"])
     old_inj = pd.read_parquet(out / INJURY_PANEL) if (out / INJURY_PANEL).exists() else pd.DataFrame(columns=["season"])
+    old_wx = pd.read_parquet(out / WEATHER_PANEL) if (out / WEATHER_PANEL).exists() else pd.DataFrame(columns=["season"])
     refresh = set(refresh_seasons)
+    # a season needs play-by-play again unless both its EPA rows and its weather rows are cached
+    refresh |= set(old_team.season.astype(int)) - set(old_wx.season.astype(int))
     teams, qbs, injs = [old_team[~old_team.season.isin(refresh)]], [old_qb[~old_qb.season.isin(refresh)]], \
         [old_inj[~old_inj.season.isin(refresh)]]
+    wxs = [old_wx[~old_wx.season.isin(refresh)]]
     have_pbp, have_inj = set(teams[0].season.astype(int)), set(injs[0].season.astype(int))
     for s in _seasons(FIRST_PBP_SEASON, last_season):
         if s in have_pbp:
@@ -114,10 +144,15 @@ def download(last_season: int, out_dir: str | Path = EXT_DIR, refresh_seasons: t
         except httpx.HTTPError as exc:  # the live season's file may not exist yet in the preseason
             print(f"pbp {s}: {exc}")
             continue
-        t, q = reduce_pbp(pd.read_parquet(raw, columns=PBP_COLUMNS))
+        import pyarrow.parquet as pq
+
+        names = set(pq.read_schema(raw).names)
+        pbp = pd.read_parquet(raw, columns=[c for c in PBP_COLUMNS if c in names])
+        t, q = reduce_pbp(pbp)
         raw.unlink()
         teams.append(t)
         qbs.append(q)
+        wxs.append(reduce_weather(pbp, s))
     for s in _seasons(FIRST_INJURY_SEASON, last_season):
         if s in have_inj:
             continue
@@ -134,7 +169,7 @@ def download(last_season: int, out_dir: str | Path = EXT_DIR, refresh_seasons: t
         inj["date_modified"] = pd.to_datetime(inj["date_modified"], utc=True, errors="coerce")
         injs.append(inj)
     banned = holdout_seasons()
-    for name, frames in ((TEAM_PANEL, teams), (QB_PANEL, qbs), (INJURY_PANEL, injs)):
+    for name, frames in ((TEAM_PANEL, teams), (QB_PANEL, qbs), (INJURY_PANEL, injs), (WEATHER_PANEL, wxs)):
         df = pd.concat([f for f in frames if len(f)], ignore_index=True)
         if name == INJURY_PANEL:
             from nfl_market.data.injury_snapshots import fill_report_times, first_seen, store_dir

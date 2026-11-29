@@ -4,9 +4,10 @@
     python scripts/build_picks_page.py --db /tmp/picks.duckdb --out picks.html [--json picks.json]
 
 Run after ``load_espn_odds.py`` and ``price_slate.py --record-bets`` on the same ``--db``. For every game the
-dropdown refits ``ridge_v2`` (as of now, same rule as ``price_slate``), splits its margin and total prediction
+dropdown refits ``ridge_v3`` (as of now, same rule as ``price_slate``), splits its margin and total prediction
 into drivers (``nfl_market.models.explain``; contributions add up to the prediction) and compares model with
-market. Paper only; the page says so and says what the model cannot see.
+market. Paper only; the page says so and says what the model cannot see. Stadium forecasts come from the
+``weather_forecasts.csv`` that ``price_slate.py`` writes next to the db.
 """
 from __future__ import annotations
 
@@ -111,8 +112,8 @@ def collect(db: str) -> list[dict]:
     return sorted(out, key=lambda g: g["kick"])
 
 
-def explain_all(games_out: list[dict], as_of: pd.Timestamp) -> dict[str, dict]:
-    """Refit ridge_v2 as of now and return drivers + raw facts per game id."""
+def explain_all(games_out: list[dict], as_of: pd.Timestamp, forecasts: pd.DataFrame | None = None) -> dict[str, dict]:
+    """Refit the default model (ridge_v3) as of now and return drivers + raw facts per game id."""
     import price_slate as ps
 
     sched = load_games()
@@ -123,7 +124,10 @@ def explain_all(games_out: list[dict], as_of: pd.Timestamp) -> dict[str, dict]:
     test["label_available_at_utc"] = pd.NaT
     test = test.reset_index(drop=True)
     train = sched[sched["label_available_at_utc"].notna() & (sched["label_available_at_utc"] < as_of)]
-    model = ps.make_model("ridge_v2").fit(train.reset_index(drop=True))
+    model = ps.make_model(ps.DEFAULT_MODEL)
+    if forecasts is not None and hasattr(model, "set_forecasts"):
+        model.set_forecasts(forecasts)
+    model = model.fit(train.reset_index(drop=True))
     C = contributions(model, test)
     R = raw_facts(model, test)
     res = {}
@@ -152,6 +156,14 @@ def _fact_line(group: str, g: dict, f: dict) -> str:
         if group.startswith("Recent scoring"):
             return (f"Last 8 games, points scored / allowed: {h} {v('home_pf_l8'):.1f} / {v('home_pa_l8'):.1f}, "
                     f"{a} {v('away_pf_l8'):.1f} / {v('away_pa_l8'):.1f}.")
+        if group.startswith("Weather"):
+            if v("wx_outdoor") != 1.0:
+                return "Indoor or retractable-roof stadium, so weather does not count."
+            if v("wx_wind") is None:
+                return "Outdoor game, but no forecast was available, so the model used an average."
+            rain = "rain or snow expected" if v("wx_precip") == 1.0 else "no rain or snow expected"
+            temp = f"{40 - v('wx_cold'):.0f}°F" if v("wx_cold") else "40°F or warmer"
+            return f"Forecast at kickoff: wind {v('wx_wind'):.0f} mph, {temp}, {rain}."
         if group.startswith("Rest"):
             return f"Days of rest: {h} {v('home_rest'):.0f}, {a} {v('away_rest'):.0f}. Home field is built into this group."
     except (TypeError, ValueError):
@@ -194,9 +206,9 @@ def why_html(g: dict, ex: dict, ctx=None) -> str:
                      f"At that price you need {100/dec(b['odds']):.0f}% to break even, so the paper edge is {b['ev']*100:+.0f}% per unit staked.</li>" for b in g["bets"])
         parts.append(f"<h4>Why a paper bet</h4><ul>{bl}</ul>")
     big = abs(gap_s) >= 3 or abs(gap_t) >= 3
-    parts.append("<p class=\"fine\">" + ("A gap this big usually means the market knows something the model does not, such as weather, an injury that is not a quarterback, "
+    parts.append("<p class=\"fine\">" + ("A gap this big usually means the market knows something the model does not, such as an injury that is not a quarterback, "
                  "or a late lineup change. " if big else "") +
-                 "The model cannot see weather, injuries beyond the listed starting quarterback, or anything from the 2025 season (held out on purpose). "
+                 "The model sees the stadium weather forecast, but not injuries beyond the listed starting quarterback or anything from the 2025 season (held out on purpose). "
                  "It has not beaten the closing line in any backtest.</p>")
     if ctx is not None:
         parts.append(ctx.for_game(g["away"], g["home"], pd.Timestamp(g["kick"])))
@@ -327,9 +339,9 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <style>{PAGE_CSS}</style></head><body>{picks_theme.logo_defs()}<div class="wrap">
 <header><p class="kicker">NFL paper picks</p><h1>Market Hawk</h1>
 <p class="sub">Where the model and the market disagree, game by game. Each strip below is one number line: the market is the teal bar, the model is the orange dot, and after the game the result lands as a dark diamond.</p>
-<p class="stamp">{html.escape(stamp)} Model ridge_v2 against DraftKings prices via ESPN. Paper bets are quarter-Kelly, capped at 1 unit on a 100-unit bankroll.</p></header>
+<p class="stamp">{html.escape(stamp)} Model ridge_v3 (with stadium weather forecasts) against DraftKings prices via ESPN. Paper bets are quarter-Kelly, capped at 1 unit on a 100-unit bankroll.</p></header>
 <div class="warn"><b>Treat these as a test of the plumbing, not as betting advice.</b>
-<p>In the 2015 to 2024 backtest the model is a little better than the old one but still not better than the closing line. It does not see weather or anything from the 2025 season (held out on purpose), and the injury data is whatever nflverse had at pricing time.</p>
+<p>In the 2015 to 2024 backtest the model is a little better than the old one but still not better than the closing line. It now sees the stadium weather forecast, which made its totals more accurate in the backtest but did not beat the line. It sees nothing from the 2025 season (held out on purpose), and the injury data is whatever nflverse had at pricing time. Total bets are skipped on outdoor games forecast for 15+ mph wind or rain.</p>
 <p>The edges below are far too large to be real in NFL markets. They mostly show where the market knows something the model does not.</p></div>
 <details class="how"><summary>How to read this page</summary>
 <p><b>The strip.</b> Each game has one number line for the spread and one for the total. The teal bar is where the market (DraftKings) has the line. The orange dot is where the model thinks the line should be. The shaded stretch between them is the disagreement. After a game ends, a dark diamond shows what actually happened.</p>
@@ -337,7 +349,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <p><b>Paper bets.</b> When the model's edge over the price is at least 2%, the page records a pretend 1-unit bet. Nothing is ever staked. "Units" is the profit or loss on those pretend bets: a win at +200 is +2.00 units, a loss is -1.00.</p>
 <p><b>Status.</b> Open means a paper bet could still be recorded. Locked means kickoff is within 15 minutes or has passed. Final means the score is in and the bet is settled in Results.</p>
 <p><b>Big gap.</b> The model and market differ by 3 points or more. That usually means the market knows something the model cannot see, so treat it as a question, not an opportunity.</p>
-<p><b>What it cannot see.</b> Weather, injuries other than the listed starting quarterback, and the 2025 season, which is held out on purpose.</p></details>
+<p><b>What it cannot see.</b> Injuries other than the listed starting quarterback, and the 2025 season, which is held out on purpose. Weather comes from the stadium forecast at pricing time.</p></details>
 {results}
 <section aria-labelledby="up"><h2 id="up">Upcoming</h2>
 <div class="nextbar"><span class="lab">Next kickoff</span><b id="nextwho">{html.escape(nxt_txt)}</b><span class="cd" id="cd"></span></div>
@@ -347,7 +359,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <div class="board">{''.join(cards)}</div></section>
 {scorecard}
 <ul class="notes">
-<li>Spreads and totals both come from ridge_v2, trained on 1999 to 2024 plus completed 2026 games.</li>
+<li>Spreads and totals both come from ridge_v3 (ridge_v2 plus stadium weather), trained on 1999 to 2024 plus completed 2026 games.</li>
 <li>The staking rules allow one side bet per game (spread or moneyline, whichever has the higher edge) plus one total. Underdog moneylines win that contest here, which is why no spread bets appear.</li>
 <li>Prices move. A quote older than 3 hours is too stale to stake by the model's own rules, and no bet can be recorded within 15 minutes of kickoff, so re-run before each kickoff.</li>
 </ul></div><script>{JS}</script></body></html>"""
@@ -375,7 +387,9 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     now = pd.Timestamp.now(tz="UTC")
     games_out = collect(a.db)
-    explain = explain_all(games_out, now)
+    fc_path = Path(a.db).with_name("weather_forecasts.csv")
+    forecasts = pd.read_csv(fc_path) if fc_path.exists() else None
+    explain = explain_all(games_out, now, forecasts)
     stamp = f"Updated {now.astimezone(ET).strftime('%a %b %-d at %-I:%M %p ET')}."
     if a.json:
         Path(a.json).write_text(json.dumps([dict(g, explain=explain.get(g["id"])) for g in games_out], indent=1, default=str))

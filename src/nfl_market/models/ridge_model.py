@@ -169,3 +169,49 @@ def ridge_v2() -> RidgeModel:
     from nfl_market.features.external import EXTERNAL_COLUMNS
 
     return RidgeModel("ridge_v2", EXTERNAL_COLUMNS)
+
+
+class WeatherRidge(RidgeModel):
+    """``ridge_v3``: ridge_v2 plus game weather (``features.weather``).
+
+    Training rows use recorded weather. Predicted games use ``forecasts`` (``data.weather.game_forecasts``
+    output) where given, else recorded weather (walk-forward backtests: optimistic), else NaN.
+    """
+
+    def __init__(self, model_id: str = "ridge_v3", forecasts: pd.DataFrame | None = None):
+        from nfl_market.features.external import EXTERNAL_COLUMNS
+        from nfl_market.features.weather import WEATHER_COLUMNS
+
+        super().__init__(model_id, EXTERNAL_COLUMNS)
+        self.features = self.features + tuple(WEATHER_COLUMNS)
+        self.forecasts = forecasts
+        self._wx = None
+
+    def _weather(self):
+        if self._wx is None:
+            from nfl_market.features.weather import WeatherFeatures
+
+            self._wx = WeatherFeatures(forecasts=self.forecasts)
+        return self._wx
+
+    def set_forecasts(self, forecasts: pd.DataFrame | None) -> "WeatherRidge":
+        self.forecasts, self._wx = forecasts, None
+        return self
+
+    def _all_features(self, hist: pd.DataFrame, rows: pd.DataFrame) -> pd.DataFrame:
+        base = super()._all_features(hist, rows)
+        return base.join(self._weather().features(rows))
+
+    def _train_features(self, hist, rows):
+        # training rows never take a forecast: a forecast is only for games not yet played
+        saved, self._wx = self.forecasts, None
+        self.forecasts = None
+        try:
+            return super()._train_features(hist, rows)
+        finally:
+            self.forecasts, self._wx = saved, None
+
+
+def ridge_v3(forecasts: pd.DataFrame | None = None) -> WeatherRidge:
+    """``ridge_v3``: ridge_v2 plus game weather; default model from 2026-11-29 (Will approved)."""
+    return WeatherRidge("ridge_v3", forecasts)
