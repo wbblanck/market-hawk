@@ -93,6 +93,54 @@ svg.curve .pt.w{fill:var(--ink)}
 svg.curve text{font-family:var(--mono);font-size:10px;fill:var(--muted)}
 .fin summary{cursor:pointer;font-weight:600;padding:8px 0;color:var(--market)}
 .notes{color:var(--muted);font-size:.86rem;max-width:80ch;padding-left:18px}.notes li+li{margin-top:4px}
+.drv{margin:6px 0 10px}
+.drv .dh{display:flex;justify-content:space-between;font-family:var(--mono);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.dr{margin:7px 0}
+.dr .dn{display:flex;justify-content:space-between;gap:10px;font-size:.84rem}
+.dr .dv{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+.db{position:relative;height:12px;background:var(--chip);border-radius:3px;margin-top:3px}
+.db .dz{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--muted)}
+.db .bar{position:absolute;top:2px;bottom:2px;background:var(--model);border-radius:2px}
+.fact{color:var(--muted);font-size:.8rem;margin:2px 0 0}
+.sumline{font-size:.9rem;margin:2px 0 6px}
+.status{margin-left:6px}
+.tag.st.open{color:var(--ok);border-color:var(--ok)}
+.tag.st.locked,.tag.st.wait{color:var(--ink-2)}
+.tag.st.final{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.weeks{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0}
+.wk{border:1px solid var(--line);background:var(--card);border-radius:6px;padding:6px 12px;min-width:0}
+.wk b{font-family:var(--display);font-size:1.05rem;font-weight:600}
+.wk span{display:block;font-family:var(--mono);font-size:.76rem;color:var(--muted);font-variant-numeric:tabular-nums}
+details.missed{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
+details.missed summary{cursor:pointer;font-size:.84rem;font-weight:600;color:var(--model);padding:4px 0}
+details.missed p{margin:4px 0;font-size:.84rem;color:var(--ink-2)}
+details.how{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:2px 16px}
+details.how summary{cursor:pointer;font-weight:600;padding:12px 0;color:var(--market)}
+details.how p,details.how li{font-size:.9rem;color:var(--ink-2);max-width:72ch}
+details.how ul{padding-left:18px}
+.score{display:grid;gap:4px}
+.srow{display:grid;grid-template-columns:7.2rem minmax(0,1fr) 3.2rem;gap:8px;align-items:center;font-size:.82rem}
+.srow .nm{font-family:var(--mono);font-size:.74rem;color:var(--ink-2);overflow-wrap:anywhere}
+.srow .pl{position:relative;height:18px}
+.srow .pl::before{content:"";position:absolute;left:0;right:0;top:8px;height:2px;background:var(--line)}
+.srow .pt{position:absolute;top:3px;width:12px;height:12px;margin-left:-6px;border-radius:50%;border:2px solid var(--ink);background:var(--card);box-sizing:border-box}
+.srow.me .pt{background:var(--model);border-color:var(--model)}
+.srow .mk2{position:absolute;top:0;bottom:0;width:2px;background:var(--market)}
+.srow .vv{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right}
+.score h4{font-family:var(--display);font-size:1.02rem;margin:12px 0 4px}
+.heat{width:100%;border-collapse:separate;border-spacing:0 3px;font-variant-numeric:tabular-nums}
+.heat th{font-family:var(--mono);font-size:.64rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;font-weight:500;padding:0 6px 2px}
+.heat td{padding:6px;font-size:.88rem;vertical-align:middle;background:var(--card)}
+.heat td:first-child{border-radius:6px 0 0 6px;border:1px solid var(--line);border-right:0}
+.heat td:last-child{border-radius:0 6px 6px 0}
+.heat a{color:var(--ink);text-decoration:none;font-family:var(--display);font-size:1.02rem;font-weight:600}
+.heat a:focus-visible{outline:2px solid var(--model);outline-offset:2px}
+.heat .t{display:block;font-family:var(--mono);font-size:.66rem;color:var(--muted);font-weight:400}
+.heat td.h{background-image:linear-gradient(var(--hc),var(--hc));text-align:center}
+.heat td.h b{display:block;font-weight:600}
+.heat td.h i{display:block;font-style:normal;font-family:var(--mono);font-size:.62rem;color:var(--ink-2);opacity:.85}
+.heat td.n{text-align:center;color:var(--muted)}
+.heat-wrap{overflow-x:auto}
 @media (prefers-reduced-motion:no-preference){.card{transition:border-color .15s}.card:hover{border-color:var(--ink-2)}}
 """
 
@@ -173,3 +221,77 @@ def fmt_margin_spread(home: str, away: str, home_spread: float | None) -> str:
     if r > 0:
         return f"{away} -{abs(r):g}"
     return "PK"
+
+
+def driver_bars(rows: list[tuple[str, float, str]], left: str, right: str, unit: str = "points") -> str:
+    """Diverging bars for the drivers behind a prediction. rows: (name, value, fact line).
+    Bars to the right push toward ``right`` (home / more points), to the left toward ``left``."""
+    if not rows:
+        return ""
+    top = max(abs(v) for _, v, _ in rows) or 1.0
+    out = [f'<div class="drv"><div class="dh"><span>&larr; {html.escape(left)}</span><span>{html.escape(right)} &rarr;</span></div>']
+    for name, v, fact in rows:
+        w = abs(v) / top * 48
+        left_pct = 50 if v >= 0 else 50 - w
+        short = name.split(" (")[0]
+        out.append(f'<div class="dr"><div class="dn"><span>{html.escape(short)}</span><span class="dv">{v:+.1f}</span></div>'
+                   f'<div class="db"><div class="dz"></div><div class="bar" style="left:{left_pct:.1f}%;width:{w:.1f}%"></div></div>'
+                   + (f'<p class="fact">{html.escape(fact)}</p>' if fact else "") + "</div>")
+    out.append("</div>")
+    return "".join(out)
+
+
+def parse_scorecard(md: str) -> tuple[list[dict], str | None]:
+    """Pooled table from docs/results/step3_walkforward.md: rows of model metrics, plus the benchmark row id."""
+    rows, header, on = [], None, False
+    for line in md.splitlines():
+        if line.startswith("## Pooled"):
+            on = True
+            continue
+        if on and line.startswith("##"):
+            break
+        if on and line.startswith("|"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if header is None:
+                header = cells
+            elif not set(cells[0]) <= set("-: "):
+                d = dict(zip(header, cells))
+                rows.append(d)
+    return rows, None
+
+
+def scorecard_html(md: str) -> str:
+    rows, _ = parse_scorecard(md)
+    if not rows:
+        return ""
+
+    def num(x):
+        try:
+            return float(x)
+        except (TypeError, ValueError):
+            return None
+
+    bench = next((r for r in rows if r["model_id"].startswith("BENCHMARK")), None)
+    models = [r for r in rows if not r["model_id"].startswith("BENCHMARK")]
+    blocks, best_beats = [], []
+    for key, title in (("mae_margin", "Spread: average miss in points"), ("mae_total", "Total: average miss in points")):
+        vals = [(r["model_id"], num(r.get(key))) for r in models if num(r.get(key)) is not None]
+        mk = num(bench.get(key)) if bench else None
+        allv = [v for _, v in vals] + ([mk] if mk is not None else [])
+        lo, hi = min(allv) - 0.15, max(allv) + 0.15
+        pos = lambda v: (v - lo) / (hi - lo) * 100  # noqa: E731
+        rws = []
+        for name, v in sorted(vals, key=lambda t: t[1]):
+            me = " me" if name == "ridge_v2" else ""
+            mk_el = f'<div class="mk2" style="left:{pos(mk):.1f}%"></div>' if mk is not None else ""
+            rws.append(f'<div class="srow{me}"><span class="nm">{html.escape(name)}</span><div class="pl">{mk_el}'
+                       f'<div class="pt" style="left:{pos(v):.1f}%"></div></div><span class="vv">{v:.2f}</span></div>')
+        if mk is not None:
+            best_beats.append(any(v < mk for _, v in vals))
+        blocks.append(f'<h4>{title}</h4><div class="score">{"".join(rws)}</div>')
+    verdict = ("The teal line is the nflverse betting line. No model sits to its left, so none has beaten the market yet."
+               if bench and not any(best_beats) else "The teal line is the nflverse betting line.")
+    return ('<section aria-labelledby="sc"><h2 id="sc">How the models compare</h2>'
+            '<div class="card"><p class="fine">Backtest over 2015 to 2024, about 2,700 games, each model re-fit week by week using only earlier games. '
+            'Lower is better; the scale starts near the best score, so gaps look bigger than they are. '
+            f'{verdict} ridge_v2, the model behind these picks, is highlighted.</p>' + "".join(blocks) + '</div></section>')

@@ -80,7 +80,7 @@ def load_ledger(picks_dir: str | Path) -> dict[str, dict]:
             if "fair_spread" in g:
                 g = _legacy(g)
             slim = {k: g.get(k) for k in ("id", "away", "home", "kick", "fair_home_spread", "mkt_home_spread",
-                                          "mkt_spread_odds", "fair_total", "mkt_total", "p_home")}
+                                          "mkt_spread_odds", "fair_total", "mkt_total", "p_home", "explain")}
             slim["bets"] = [dict(b) for b in g["bets"]]
             seen.setdefault(g["id"], []).append((saved, slim))
     games: dict[str, dict] = {}
@@ -137,6 +137,51 @@ def _dot(res: str) -> str:
     return f'<span class="dot {cls}" role="img" aria-label="{label}"></span><span class="fine">{label}</span>'
 
 
+def _drv(ex: dict | None, which: str, sign: float) -> str:
+    """Name and size of the model's biggest push in one direction (sign +1 or -1), or ''."""
+    if not ex or which not in ex:
+        return ""
+    items = [(n, v) for n, v in ex[which].items() if n not in ("intercept", "prediction") and v * sign > 0.05]
+    if not items:
+        return ""
+    n, v = max(items, key=lambda t: abs(t[1]))
+    return f"{n.split(' (')[0].lower()} ({abs(v):.1f} points)"
+
+
+def missed_html(b: dict, r: dict) -> str:
+    """Plain-language note on a lost paper bet: what happened, who was closer, and how much to read into it."""
+    h, a = r["home"], r["away"]
+    ex = r.get("explain")
+    p = b.get("p") or 0.0
+    lines = []
+    if b["market"] == "total":
+        line, fair, act = b["line"], r.get("fair_total"), r["total"]
+        over = b["sel"] == "over"
+        lines.append(f"The game finished with {act:g} points, {abs(act - line):.1f} {'under' if act < line else 'over'} the {line:g} line.")
+        if fair is not None:
+            mc = abs(act - line) < abs(act - fair)
+            lines.append(f"The model had {fair:.1f} ({abs(act - fair):.1f} off) and the market had {line:g} ({abs(act - line):.1f} off), so the {'market' if mc else 'model'} was closer.")
+        d = _drv(ex, "total", 1 if over else -1)
+        if d:
+            lines.append(f"The biggest reason the model leaned {b['sel']} was {d}.")
+    else:
+        pick_home = b["sel"] == "home"
+        team = h if pick_home else a
+        act = r["margin"]
+        lines.append(f"{team} {'lost' if (act < 0) == pick_home and act != 0 else 'did not cover'}: the final margin was {abs(act):g} for {h if act > 0 else a if act < 0 else 'neither side'}.")
+        fair_m = None if r.get("fair_home_spread") is None else -r["fair_home_spread"]
+        mk_m = None if r.get("mkt_home_spread") is None else -r["mkt_home_spread"]
+        if fair_m is not None and mk_m is not None:
+            mc = abs(act - mk_m) < abs(act - fair_m)
+            lines.append(f"The model had the home margin at {fair_m:+.1f} ({abs(act - fair_m):.1f} off) and the market at {mk_m:+.1f} ({abs(act - mk_m):.1f} off), so the {'market' if mc else 'model'} was closer.")
+        d = _drv(ex, "margin", 1 if pick_home else -1)
+        if d:
+            lines.append(f"The biggest reason the model liked {team} was {d}.")
+    if p:
+        lines.append(f"The model gave this bet {p * 100:.0f}% to win, so it loses about {round((1 - p) * 10)} times in 10 even when the model is right. One loss is not a verdict.")
+    return '<details class="missed"><summary>What the model missed</summary>' + "".join(f"<p>{html.escape(x)}</p>" for x in lines) + "</details>"
+
+
 def _card(r: dict) -> str:
     ko = pd.Timestamp(r["kick"]).tz_convert("America/New_York").strftime("%a %b %-d")
     h, a = r["home"], r["away"]
@@ -159,7 +204,8 @@ def _card(r: dict) -> str:
                    + f'<span><i class="k a"></i>Result <b>{r["total"]:g}</b></span></div></div>')
     bl = [f'<div class="bet">{_dot(b["result"])} <span class="pick">{html.escape(pick_txt(b["market"], b["sel"], b.get("line"), h, a))}</span> '
           f'<span class="odds">{odds_txt(b["odds"])}</span><span class="odds">{b["pnl"]:+.2f}u</span></div>' for b in r["graded_bets"]]
-    out.append('<div class="bets">' + ("".join(bl) if bl else '<span class="none">No paper bet on this game.</span>') + "</div></article>")
+    lost = "".join(missed_html(b, r) for b in r["graded_bets"] if b["result"] == "loss")
+    out.append('<div class="bets">' + ("".join(bl) if bl else '<span class="none">No paper bet on this game.</span>') + lost + "</div></article>")
     return "".join(out)
 
 
@@ -178,10 +224,20 @@ def results_html(rows: list[dict], stamp: str) -> str:
         acc = ('<p class="fine">Average miss over these games, lower is better. '
                f'Spread: model {s["m_model"]:.1f} pts, market {s["m_mkt"]:.1f} pts. '
                f'Total: model {s["t_model"]:.1f} pts, market {s["t_mkt"]:.1f} pts.</p>')
+    weeks: dict[int, dict] = {}
+    for r in rows:
+        wk = int(r["id"].split("_")[1])
+        w = weeks.setdefault(wk, dict(w=0, l=0, p=0, u=0.0, g=0))
+        w["g"] += 1
+        for b in r["graded_bets"]:
+            w[{"win": "w", "loss": "l", "push": "p"}[b["result"]]] += 1
+            w["u"] += b["pnl"]
+    tiles = "".join(f'<div class="wk"><b>Week {k}</b><span>{v["w"]}-{v["l"]}-{v["p"]} · {v["u"]:+.2f}u · {v["g"]} games</span></div>'
+                    for k, v in sorted(weeks.items(), reverse=True))
     head = (f'<div class="ledger"><div><div class="rec">{s["w"]}-{s["l"]}-{s["p"]}<small>W-L-P on {s["n_bets"]} paper bets</small></div>'
             f'<div class="units">{sign}{abs(s["units"]):.2f} units{roi}</div>'
             '<p class="fine">A handful of games cannot say anything about the model. Read this as a progress note.</p>' + acc + '</div>'
-            f'<div>{picks_theme.ledger_svg(pts_)}</div></div>')
+            f'<div>{picks_theme.ledger_svg(pts_)}</div></div><div class="weeks">{tiles}</div>')
     cards = "".join(_card(r) for r in rows)
     return (f'{RESULTS_START}<section class="results"><h2>Results</h2>{head}'
             f'<details class="fin"><summary>Finished games ({s["n_games"]})</summary><div class="board">{cards}</div></details>'

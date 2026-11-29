@@ -46,6 +46,12 @@ def update(page: str, picks_dir: str, now: pd.Timestamp) -> tuple[str, int]:
         return f'<span class="final" data-game="{gid}">{"Final: " + finals[gid] if gid in finals else ""}</span>'
 
     page = re.sub(r'<span class="final" data-game="([^"]+)">[^<]*</span>', tag, page)
+
+    def badge(m):
+        gid = m.group(1)
+        return f'<span class="tag st final" data-st="{gid}">Final</span>' if gid in finals else m.group(0)
+
+    page = re.sub(r'<span class="tag st [a-z]+" data-st="([^"]+)">[^<]*</span>', badge, page)
     return page, len(rows)
 
 
