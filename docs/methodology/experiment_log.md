@@ -278,3 +278,28 @@ holdout access:    none
 decision:          recommended not to adopt and not to build an automated inactives re-price for betting (the close
                    already absorbs inactives); awaiting Will.
 ```
+
+```
+experiment_id:     20261129-segments-01
+created_at_utc:    2026-11-29T21:45:00Z
+operator:          Claude (requested by Will)
+hypothesis:        some segment of games (side, home/away, divisional, spread/total size, week, rest, short week,
+                   bye, TV slot, venue, forecast weather, QB out, travel, favourite's last result, model-vs-line gap,
+                   model pick) or 2-way combination lets ridge_v3, or a simple side rule (favourite/dog, home/away,
+                   under/over), beat the nflverse close-like line ATS or O/U at -110.
+target/grain/T:    ATS / O/U result vs nflverse line; one row per game; ridge_v3 OOF predictions at T = kickoff - 24h
+data:              segment_oof.py (ridge_v3 walk-forward 2015-2024, archived day-ahead forecasts from 2018-09)
+charter:           discovery 2015-2020, confirmation 2021-2024; min 100 graded discovery bets per test
+success rule:      BH q=0.10 on discovery (two-sided binomial vs 50%), then the BH survivors + 20 best discovery
+                   p-values re-scored on 2021-2024 in the same direction: hit > 52.38% and one-sided p < 0.05/k
+                   (Bonferroni). Correlation-aware null: 500 per-game coin-flip permutations.
+code/env/command:  python scripts/experiments/segment_oof.py && python scripts/experiments/segment_search.py
+status:            completed
+results:           docs/results/experiments/segment_search.md. 2,702 primary tests (+11,564 3-way): 0 BH survivors;
+                   fewer p<0.01 hits than the permutation null median (10 vs 18); best p no better than chance
+                   (84% of null runs had a smaller one). Of 20 carried to 2021-2024, 6 beat 52.38%, none passed
+                   Bonferroni. No segment survives.
+holdout access:    none
+decision:          nothing to adopt. Post-hoc watch list (primetime/MNF unders, model side off a bye, away team when
+                   total 49+) only as forward-tracking candidates; awaiting Will.
+```

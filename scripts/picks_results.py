@@ -83,6 +83,7 @@ def load_ledger(picks_dir: str | Path) -> dict[str, dict]:
                                           "mkt_spread_odds", "fair_total", "mkt_total", "p_home", "explain")}
             slim["bets"] = [dict(b) for b in g["bets"]]
             slim["wx_under"] = dict(g["wx_under"]) if g.get("wx_under") else None
+            slim["watch"] = [dict(w) for w in g.get("watch") or []]
             seen.setdefault(g["id"], []).append((saved, slim))
     games: dict[str, dict] = {}
     for gid, recs in seen.items():
@@ -110,7 +111,12 @@ def grade(ledger: dict[str, dict], scores: pd.DataFrame) -> list[dict]:
             b = g["wx_under"]
             res = settle("total", "under", b["line"], margin, total)
             wx = dict(b, result=res, pnl=pnl_units(res, b.get("stake", 1.0), b["odds"]))
-        out.append(dict(g, home_score=hs, away_score=as_, margin=margin, total=total, graded_bets=bets, graded_wx=wx))
+        wl = []
+        for b in g.get("watch") or []:
+            res = settle(b["market"], b["sel"], b.get("line"), margin, total)
+            wl.append(dict(b, result=res, pnl=pnl_units(res, b.get("stake", 1.0), b["odds"])))
+        out.append(dict(g, home_score=hs, away_score=as_, margin=margin, total=total, graded_bets=bets, graded_wx=wx,
+                        graded_watch=wl))
     return sorted(out, key=lambda r: r["kick"], reverse=True)
 
 
@@ -240,6 +246,30 @@ def weather_under_html(rows: list[dict]) -> str:
             f'Backtest 2018-2024 was 141-92-2 (60.5%). {html.escape(games)}.</p>')
 
 
+def watch_list_html(rows: list[dict]) -> str:
+    """Separate record for the segment watch list (not part of the model's record above), by rule."""
+    from nfl_market.markets.watch_list import RULES
+
+    notes = [(r, b) for r in rows for b in r.get("graded_watch") or []]
+    if not notes:
+        return ('<p class="fine"><b>Watch list</b> (separate test, started Nov 29): a 1-unit paper note on every pick in a '
+                'backtest pattern that did not pass the statistical checks. None settled yet.</p>')
+    parts = []
+    for rid, meta in RULES.items():
+        bs = [b for _, b in notes if rid in b.get("rules", [])]
+        if bs:
+            w = sum(b["result"] == "win" for b in bs)
+            l = sum(b["result"] == "loss" for b in bs)
+            p = sum(b["result"] == "push" for b in bs)
+            parts.append(f'{meta["label"]} {w}-{l}-{p} (backtest {meta["backtest"]})')
+    w = sum(b["result"] == "win" for _, b in notes)
+    l = sum(b["result"] == "loss" for _, b in notes)
+    p = sum(b["result"] == "push" for _, b in notes)
+    u = sum(b["pnl"] for _, b in notes)
+    return (f'<p class="fine"><b>Watch list</b> (separate test, not in the record above): {w}-{l}-{p}, {u:+.2f} units. '
+            f'{html.escape("; ".join(parts))}.</p>')
+
+
 def results_html(rows: list[dict], stamp: str) -> str:
     if not rows:
         return (f'{RESULTS_START}<section class="results"><h2>Results</h2>'
@@ -270,7 +300,7 @@ def results_html(rows: list[dict], stamp: str) -> str:
             '<p class="fine">A handful of games cannot say anything about the model. Read this as a progress note.</p>' + acc + '</div>'
             f'<div>{picks_theme.ledger_svg(pts_)}</div></div><div class="weeks">{tiles}</div>')
     cards = "".join(_card(r) for r in rows)
-    head += weather_under_html(rows)
+    head += weather_under_html(rows) + watch_list_html(rows)
     return (f'{RESULTS_START}<section class="results"><h2>Results</h2>{head}'
             f'<details class="fin"><summary>Finished games ({s["n_games"]})</summary><div class="board">{cards}</div></details>'
             f'<p class="fine">Updated {html.escape(stamp.removeprefix("Updated ").rstrip("."))}. Final scores from nflverse. Bets are 1-unit paper stakes at the price recorded when the page was built.</p></section>{RESULTS_END}')
