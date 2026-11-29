@@ -25,6 +25,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
+import matchup_context
 import picks_results
 import picks_theme
 from picks_theme import PAGE_CSS
@@ -158,7 +159,7 @@ def _fact_line(group: str, g: dict, f: dict) -> str:
     return ""
 
 
-def why_html(g: dict, ex: dict) -> str:
+def why_html(g: dict, ex: dict, ctx=None) -> str:
     h, a = g["home"], g["away"]
     m, t, f = ex["margin"], ex["total"], ex["facts"]
     pm, pt = m["prediction"], t["prediction"]
@@ -197,6 +198,8 @@ def why_html(g: dict, ex: dict) -> str:
                  "or a late lineup change. " if big else "") +
                  "The model cannot see weather, injuries beyond the listed starting quarterback, or anything from the 2025 season (held out on purpose). "
                  "It has not beaten the closing line in any backtest.</p>")
+    if ctx is not None:
+        parts.append(ctx.for_game(g["away"], g["home"], pd.Timestamp(g["kick"])))
     return "".join(parts)
 
 
@@ -258,7 +261,7 @@ def heat_table(games_out: list[dict]) -> str:
             '<thead><tr><th>Game</th><th>Spread gap</th><th>Total gap</th><th>Paper edge</th></tr></thead><tbody>' + "".join(body) + "</tbody></table></div>")
 
 
-def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: str = "") -> str:
+def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: str = "", ctx=None) -> str:
     now = pd.Timestamp.now(tz="UTC")
     sc_path = ROOT / "docs" / "results" / "step3_walkforward.md"
     scorecard = picks_theme.scorecard_html(sc_path.read_text()) if sc_path.exists() else ""
@@ -287,7 +290,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
             bets = '<span class="none">No paper bet (edge under 2%).</span>'
         why = ""
         if g["id"] in explain:
-            why = f'<details class="why"><summary>Why the model says this</summary><div class="body">{why_html(g, explain[g["id"]])}</div></details>'
+            why = f'<details class="why"><summary>Why the model says this</summary><div class="body">{why_html(g, explain[g["id"]], ctx)}</div></details>'
         fs = spread_text(g["home"], g["away"], g["fair_home_spread"]) if g["fair_home_spread"] is not None else "n/a"
         tags = (' <span class="tag gapbig">Big gap</span>' if gap_s or gap_t else "")
         if now < kick - pd.Timedelta(minutes=15):
@@ -350,6 +353,10 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 </ul></div><script>{JS}</script></body></html>"""
 
 
+def _season(now: pd.Timestamp) -> int:
+    return now.year if now.month >= 3 else now.year - 1
+
+
 def results_for(picks_dir: str, stamp: str) -> str:
     if not Path(picks_dir).is_dir():
         return picks_results.results_html([], stamp)
@@ -372,8 +379,10 @@ def main(argv=None) -> int:
     stamp = f"Updated {now.astimezone(ET).strftime('%a %b %-d at %-I:%M %p ET')}."
     if a.json:
         Path(a.json).write_text(json.dumps([dict(g, explain=explain.get(g["id"])) for g in games_out], indent=1, default=str))
+    ctx = matchup_context.Context(matchup_context.load_pbp(_season(now)))
+    picks_results.CTX = ctx
     results = results_for(a.picks_dir, stamp)
-    Path(a.out).write_text(build(games_out, explain, stamp, results))
+    Path(a.out).write_text(build(games_out, explain, stamp, results, ctx))
     print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out)} paper bets")
     return 0
 
