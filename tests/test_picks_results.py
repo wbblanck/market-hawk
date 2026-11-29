@@ -1,10 +1,12 @@
 import importlib.util
+import sys
 import json
 import os
 from pathlib import Path
 
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 _spec = importlib.util.spec_from_file_location("picks_results", Path(__file__).resolve().parents[1] / "scripts" / "picks_results.py")
 pr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pr)

@@ -37,7 +37,7 @@ def update(page: str, picks_dir: str, now: pd.Timestamp) -> tuple[str, int]:
         page = re.sub(re.escape(pr.RESULTS_START) + ".*?" + re.escape(pr.RESULTS_END), lambda m: section, page, flags=re.S)
     else:  # first time on an older page: put it before the table
         page = page.replace('<div class="tbl">', section + '\n<div class="tbl">', 1)
-        if ".rcard" not in page:
+        if "--model" not in page:
             page = page.replace("</style>", pr.RESULTS_CSS + "</style>", 1)
     finals = {r["id"]: pr.final_span(r) for r in rows}
 
