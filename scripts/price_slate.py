@@ -15,6 +15,10 @@ Steps (all point in time at ``--as-of``, default now):
    the model's own implied lines, and append to ``fair_prices``.
 4. ``--record-bets``: compute edges on the stored quotes, size paper stakes
    (``settings.stake_policy()``) and append them to the paper bet log. Paper only.
+   Bad-weather guard (``nfl_market.data.weather``): no total bets on outdoor games whose stadium forecast
+   shows wind >= 15 mph or >= 1 mm of rain/snow over the first three hours, because the models do not use
+   weather yet. ``--weather-dir`` reads saved Open-Meteo JSON (``<stadium_id>.json``) instead of fetching;
+   ``--weather off`` disables the guard. Forecasts are written to ``weather_forecasts.csv`` next to the db.
 
 ``--model default`` takes ``pred_margin`` and ``pred_total`` from ``ridge_v2`` (ridge_v1 plus nflverse EPA
 and pre-game QB status; it beat elo_v1 and ridge_v1 on margin, total and win log loss in the 2015-2024
@@ -129,6 +133,25 @@ def quote_lines(quotes: pd.DataFrame, game_ids) -> pd.DataFrame:
     return q.rename(columns={"event_id": "game_id"})[["game_id", "market", "selection", "line"]].drop_duplicates()
 
 
+def weather_guard(edges: pd.DataFrame, upcoming: pd.DataFrame, db: str, weather_dir: str | None) -> pd.DataFrame:
+    """Drop total-market edges of bad-weather outdoor games; save the forecasts next to the db."""
+    from nfl_market.data.games import _read_raw
+    from nfl_market.data.weather import drop_bad_weather_totals, game_forecasts
+
+    raw = _read_raw(None)
+    sid = raw.set_index("game_id")["stadium_id"]
+    fc = game_forecasts(upcoming, sid, weather_dir=weather_dir)
+    out = Path(db).with_name("weather_forecasts.csv") if db != ":memory:" else None
+    if out is not None:
+        fc.to_csv(out, index=False)
+    for r in fc[fc["bad_weather"] | fc["weather_unknown"]].itertuples(index=False):
+        print(f"weather {r.game_id}: {r.weather_note}")
+    kept = drop_bad_weather_totals(edges, fc)
+    print(f"weather guard: {int(fc['bad_weather'].sum())} bad-weather games, {int(fc['weather_unknown'].sum())} "
+          f"outdoor games without a forecast, {len(edges) - len(kept)} total edges dropped")
+    return kept
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--as-of", default=None, help="pricing time (UTC); default now")
@@ -138,6 +161,9 @@ def main(argv=None) -> int:
     ap.add_argument("--oof", default=None, help="OOF predictions for the distribution fit")
     ap.add_argument("--db", default=settings.database_path)
     ap.add_argument("--record-bets", action="store_true", help="size and record paper bets on current edges")
+    ap.add_argument("--weather", default="auto", choices=["auto", "off"],
+                    help="bad-weather guard on total bets (auto = fetch or read stadium forecasts)")
+    ap.add_argument("--weather-dir", default=None, help="saved Open-Meteo forecasts, <stadium_id>.json")
     args = ap.parse_args(argv)
 
     as_of = _utc(args.as_of) if args.as_of else pd.Timestamp.now(tz="UTC")
@@ -171,6 +197,8 @@ def main(argv=None) -> int:
     if args.record_bets:
         edges = compute_edges(store_quotes, read_fair_prices(args.db, latest=False), as_of,
                               stake_policy=settings.stake_policy(), close_policy=settings.close_policy())
+        if args.weather != "off":
+            edges = weather_guard(edges, upcoming, args.db, args.weather_dir)
         log = BetLogStore(args.db, settings.close_policy())
         bets = []
         for mid in sorted(edges["model_id"].unique()) if not edges.empty else []:
