@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
+import picks_theme
 from nfl_market.markets.bet_log import pnl_units, settle
 
 RESULTS_START = "<!--results-start-->"
@@ -25,13 +26,7 @@ def odds_txt(o: int) -> str:
 
 
 def spread_txt(home: str, away: str, line: float | None) -> str:
-    if line is None or (isinstance(line, float) and math.isnan(line)):
-        return "n/a"
-    if line < 0:
-        return f"{home} {round(line, 1):g}"
-    if line > 0:
-        return f"{away} -{abs(round(line, 1)):g}"
-    return "PK"
+    return picks_theme.fmt_margin_spread(home, away, line)
 
 
 def pick_txt(market: str, sel: str, line, home: str, away: str) -> str:
@@ -85,7 +80,7 @@ def load_ledger(picks_dir: str | Path) -> dict[str, dict]:
             if "fair_spread" in g:
                 g = _legacy(g)
             slim = {k: g.get(k) for k in ("id", "away", "home", "kick", "fair_home_spread", "mkt_home_spread",
-                                          "mkt_spread_odds", "fair_total", "mkt_total", "p_home")}
+                                          "mkt_spread_odds", "fair_total", "mkt_total", "p_home", "explain")}
             slim["bets"] = [dict(b) for b in g["bets"]]
             seen.setdefault(g["id"], []).append((saved, slim))
     games: dict[str, dict] = {}
@@ -125,18 +120,96 @@ def summary(rows: list[dict]) -> dict:
     p = sum(b["result"] == "push" for b in bets)
     staked = sum(b.get("stake", 1.0) for b in bets if b["result"] != "push")
     units = sum(b["pnl"] for b in bets)
-    me_model = [abs(r["margin"] - (-r["fair_home_spread"])) for r in rows if r.get("fair_home_spread") is not None and r.get("mkt_home_spread") is not None]
-    me_mkt = [abs(r["margin"] - (-r["mkt_home_spread"])) for r in rows if r.get("fair_home_spread") is not None and r.get("mkt_home_spread") is not None]
-    te_model = [abs(r["total"] - r["fair_total"]) for r in rows if r.get("fair_total") is not None and r.get("mkt_total") is not None]
-    te_mkt = [abs(r["total"] - r["mkt_total"]) for r in rows if r.get("fair_total") is not None and r.get("mkt_total") is not None]
+    ok = [r for r in rows if r.get("fair_home_spread") is not None and r.get("mkt_home_spread") is not None]
+    me_model = [abs(r["margin"] - (-r["fair_home_spread"])) for r in ok]
+    me_mkt = [abs(r["margin"] - (-r["mkt_home_spread"])) for r in ok]
+    okt = [r for r in rows if r.get("fair_total") is not None and r.get("mkt_total") is not None]
+    te_model = [abs(r["total"] - r["fair_total"]) for r in okt]
+    te_mkt = [abs(r["total"] - r["mkt_total"]) for r in okt]
     mean = lambda xs: sum(xs) / len(xs) if xs else None  # noqa: E731
     return dict(w=w, l=l, p=p, units=units, staked=staked, n_bets=len(bets), n_games=len(rows),
                 m_model=mean(me_model), m_mkt=mean(me_mkt), t_model=mean(te_model), t_mkt=mean(te_mkt))
 
 
-def _badge(res: str) -> str:
-    return {"win": '<span class="badge win">Won</span>', "loss": '<span class="badge loss">Lost</span>',
-            "push": '<span class="badge push">Push</span>'}[res]
+def _dot(res: str) -> str:
+    cls = {"win": "w", "loss": "", "push": "p"}[res]
+    label = {"win": "Won", "loss": "Lost", "push": "Push"}[res]
+    return f'<span class="dot {cls}" role="img" aria-label="{label}"></span><span class="fine">{label}</span>'
+
+
+def _drv(ex: dict | None, which: str, sign: float) -> str:
+    """Name and size of the model's biggest push in one direction (sign +1 or -1), or ''."""
+    if not ex or which not in ex:
+        return ""
+    items = [(n, v) for n, v in ex[which].items() if n not in ("intercept", "prediction") and v * sign > 0.05]
+    if not items:
+        return ""
+    n, v = max(items, key=lambda t: abs(t[1]))
+    return f"{n.split(' (')[0].lower()} ({abs(v):.1f} points)"
+
+
+def missed_html(b: dict, r: dict) -> str:
+    """Plain-language note on a lost paper bet: what happened, who was closer, and how much to read into it."""
+    h, a = r["home"], r["away"]
+    ex = r.get("explain")
+    p = b.get("p") or 0.0
+    lines = []
+    if b["market"] == "total":
+        line, fair, act = b["line"], r.get("fair_total"), r["total"]
+        over = b["sel"] == "over"
+        lines.append(f"The game finished with {act:g} points, {abs(act - line):.1f} {'under' if act < line else 'over'} the {line:g} line.")
+        if fair is not None:
+            mc = abs(act - line) < abs(act - fair)
+            lines.append(f"The model had {fair:.1f} ({abs(act - fair):.1f} off) and the market had {line:g} ({abs(act - line):.1f} off), so the {'market' if mc else 'model'} was closer.")
+        d = _drv(ex, "total", 1 if over else -1)
+        if d:
+            lines.append(f"The biggest reason the model leaned {b['sel']} was {d}.")
+    else:
+        pick_home = b["sel"] == "home"
+        team = h if pick_home else a
+        act = r["margin"]
+        lines.append(f"{team} {'lost' if (act < 0) == pick_home and act != 0 else 'did not cover'}: the final margin was {abs(act):g} for {h if act > 0 else a if act < 0 else 'neither side'}.")
+        fair_m = None if r.get("fair_home_spread") is None else -r["fair_home_spread"]
+        mk_m = None if r.get("mkt_home_spread") is None else -r["mkt_home_spread"]
+        if fair_m is not None and mk_m is not None:
+            mc = abs(act - mk_m) < abs(act - fair_m)
+            lines.append(f"The model had the home margin at {fair_m:+.1f} ({abs(act - fair_m):.1f} off) and the market at {mk_m:+.1f} ({abs(act - mk_m):.1f} off), so the {'market' if mc else 'model'} was closer.")
+        d = _drv(ex, "margin", 1 if pick_home else -1)
+        if d:
+            lines.append(f"The biggest reason the model liked {team} was {d}.")
+    if p:
+        lines.append(f"The model gave this bet {p * 100:.0f}% to win, so it loses about {round((1 - p) * 10)} times in 10 even when the model is right. One loss is not a verdict.")
+    return '<details class="missed"><summary>What the model missed</summary>' + "".join(f"<p>{html.escape(x)}</p>" for x in lines) + "</details>"
+
+
+def _card(r: dict) -> str:
+    ko = pd.Timestamp(r["kick"]).tz_convert("America/New_York").strftime("%a %b %-d")
+    h, a = r["home"], r["away"]
+    win_side = h if r["margin"] > 0 else a if r["margin"] < 0 else "Tie"
+    lean = None
+    if r.get("fair_home_spread") is not None and r.get("mkt_home_spread") is not None and abs(r["fair_home_spread"] - r["mkt_home_spread"]) >= 0.5:
+        lean = "home" if r["fair_home_spread"] < r["mkt_home_spread"] else "away"
+    out = [f'<article class="card">{picks_theme.matchup(a, h, lean)}<div class="ch"><span class="m">{a} @ {h}</span><span class="t">{ko} · Final {html.escape(final_span(r))}</span></div>']
+    if r.get("mkt_home_spread") is not None:
+        mdl = None if r.get("fair_home_spread") is None else -r["fair_home_spread"]
+        out.append('<div class="mk"><div class="name">Spread</div>'
+                   + picks_theme.strip("spread", mdl, -r["mkt_home_spread"], r["margin"], a, h)
+                   + '<div class="vals">'
+                   + (f'<span><i class="k d"></i>Model <b>{html.escape(spread_txt(h, a, r["fair_home_spread"]))}</b></span>' if mdl is not None else "")
+                   + f'<span><i class="k m"></i>Market <b>{html.escape(spread_txt(h, a, r["mkt_home_spread"]))}</b></span>'
+                   + f'<span><i class="k a"></i>Result <b>{html.escape(win_side)}{" by " + format(abs(r["margin"]), "g") if r["margin"] else ""}</b></span></div></div>')
+    if r.get("mkt_total") is not None:
+        out.append('<div class="mk"><div class="name">Total</div>'
+                   + picks_theme.strip("total", r.get("fair_total"), r["mkt_total"], r["total"])
+                   + '<div class="vals">'
+                   + (f'<span><i class="k d"></i>Model <b>{r["fair_total"]:.1f}</b></span>' if r.get("fair_total") is not None else "")
+                   + f'<span><i class="k m"></i>Market <b>{r["mkt_total"]:g}</b></span>'
+                   + f'<span><i class="k a"></i>Result <b>{r["total"]:g}</b></span></div></div>')
+    bl = [f'<div class="bet">{_dot(b["result"])} <span class="pick">{html.escape(pick_txt(b["market"], b["sel"], b.get("line"), h, a))}</span> '
+          f'<span class="odds">{odds_txt(b["odds"])}</span><span class="odds">{b["pnl"]:+.2f}u</span></div>' for b in r["graded_bets"]]
+    lost = "".join(missed_html(b, r) for b in r["graded_bets"] if b["result"] == "loss")
+    out.append('<div class="bets">' + ("".join(bl) if bl else '<span class="none">No paper bet on this game.</span>') + lost + "</div></article>")
+    return "".join(out)
 
 
 def results_html(rows: list[dict], stamp: str) -> str:
@@ -145,47 +218,33 @@ def results_html(rows: list[dict], stamp: str) -> str:
                 '<p class="fine">No finished games yet. Results appear here after each game ends.</p></section>'
                 f'{RESULTS_END}')
     s = summary(rows)
+    chron = sorted(rows, key=lambda r: r["kick"])
+    pts_ = [(f'{r["away"]}@{r["home"]}', b["pnl"], b["result"] == "win") for r in chron for b in r["graded_bets"]]
     sign = "+" if s["units"] >= 0 else "-"
-    roi = f' ({s["units"] / s["staked"] * 100:+.0f}% on units staked)' if s["staked"] else ""
-    head = (f'<p class="rsum"><b>Paper record: {s["w"]}-{s["l"]}-{s["p"]}</b> on {s["n_bets"]} bets, '
-            f'<b>{sign}{abs(s["units"]):.2f} units</b>{roi}. {s["n_games"]} finished games shown. '
-            'This is a tiny sample, so treat it as a progress note, not evidence about the model.</p>')
+    roi = f' ({s["units"] / s["staked"] * 100:+.0f}% of units staked)' if s["staked"] else ""
     acc = ""
     if s["m_model"] is not None and s["t_model"] is not None:
-        acc = (f'<p class="rsum">Average miss across these games: <b>spread</b> model {s["m_model"]:.1f} pts vs market {s["m_mkt"]:.1f} pts; '
-               f'<b>total</b> model {s["t_model"]:.1f} pts vs market {s["t_mkt"]:.1f} pts. Lower is better.</p>')
-    cards = []
+        acc = ('<p class="fine">Average miss over these games, lower is better. '
+               f'Spread: model {s["m_model"]:.1f} pts, market {s["m_mkt"]:.1f} pts. '
+               f'Total: model {s["t_model"]:.1f} pts, market {s["t_mkt"]:.1f} pts.</p>')
+    weeks: dict[int, dict] = {}
     for r in rows:
-        ko = pd.Timestamp(r["kick"]).tz_convert("America/New_York").strftime("%a %b %-d")
-        win_side = r["home"] if r["margin"] > 0 else r["away"] if r["margin"] < 0 else "Tie"
-        lines = [f'<div class="rline"><span class="lab">Spread</span> model {spread_txt(r["home"], r["away"], r.get("fair_home_spread"))} · '
-                 f'market {spread_txt(r["home"], r["away"], r.get("mkt_home_spread"))} · '
-                 f'actual {win_side} by {abs(r["margin"]):g}</div>' if r["margin"] else
-                 f'<div class="rline"><span class="lab">Spread</span> actual: tie</div>']
-        if r.get("fair_total") is not None:
-            lines.append(f'<div class="rline"><span class="lab">Total</span> model {r["fair_total"]:.1f} · market {r["mkt_total"]:g} · actual {r["total"]:g}</div>')
-        bl = []
+        wk = int(r["id"].split("_")[1])
+        w = weeks.setdefault(wk, dict(w=0, l=0, p=0, u=0.0, g=0))
+        w["g"] += 1
         for b in r["graded_bets"]:
-            bl.append(f'<div class="rbet">{_badge(b["result"])} <b>{html.escape(pick_txt(b["market"], b["sel"], b.get("line"), r["home"], r["away"]))} {odds_txt(b["odds"])}</b>'
-                      f' <span class="o">{b["pnl"]:+.2f}u</span></div>')
-        if not bl:
-            bl.append('<div class="rbet none">No paper bet on this game.</div>')
-        cards.append(f'<div class="rcard"><div class="rhead"><b>{r["away"]} @ {r["home"]}</b>'
-                     f'<span class="t">{ko} · Final {html.escape(final_span(r))}</span></div>{"".join(lines)}{"".join(bl)}</div>')
-    return (f'{RESULTS_START}<section class="results"><h2>Results</h2>{head}{acc}'
-            f'<div class="rgrid">{"".join(cards)}</div>'
-            f'<p class="fine">Results updated {html.escape(stamp)}. Final scores from nflverse. Bets are 1 unit paper stakes at the price shown when recorded.</p></section>{RESULTS_END}')
+            w[{"win": "w", "loss": "l", "push": "p"}[b["result"]]] += 1
+            w["u"] += b["pnl"]
+    tiles = "".join(f'<div class="wk"><b>Week {k}</b><span>{v["w"]}-{v["l"]}-{v["p"]} · {v["u"]:+.2f}u · {v["g"]} games</span></div>'
+                    for k, v in sorted(weeks.items(), reverse=True))
+    head = (f'<div class="ledger"><div><div class="rec">{s["w"]}-{s["l"]}-{s["p"]}<small>W-L-P on {s["n_bets"]} paper bets</small></div>'
+            f'<div class="units">{sign}{abs(s["units"]):.2f} units{roi}</div>'
+            '<p class="fine">A handful of games cannot say anything about the model. Read this as a progress note.</p>' + acc + '</div>'
+            f'<div>{picks_theme.ledger_svg(pts_)}</div></div><div class="weeks">{tiles}</div>')
+    cards = "".join(_card(r) for r in rows)
+    return (f'{RESULTS_START}<section class="results"><h2>Results</h2>{head}'
+            f'<details class="fin"><summary>Finished games ({s["n_games"]})</summary><div class="board">{cards}</div></details>'
+            f'<p class="fine">Updated {html.escape(stamp.removeprefix("Updated ").rstrip("."))}. Final scores from nflverse. Bets are 1-unit paper stakes at the price recorded when the page was built.</p></section>{RESULTS_END}')
 
 
-RESULTS_CSS = """
-.results h2{font-family:var(--display);font-size:1.2rem;margin:0 0 6px}
-.rsum{margin:4px 0;max-width:80ch}
-.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin:10px 0}
-.rcard{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
-.rhead{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}
-.rline{font-size:.85rem;color:var(--muted)}.rline .lab{display:inline-block;min-width:3.6em;font-weight:600;color:var(--fg)}
-.rbet{margin-top:6px;font-size:.9rem}
-.badge{display:inline-block;font-size:.72rem;font-weight:600;padding:1px 7px;border-radius:99px;margin-right:4px}
-.badge.win{background:var(--accent);color:var(--surface)}.badge.loss{background:var(--gap);color:var(--surface)}.badge.push{background:var(--line);color:var(--fg)}
-.final{display:block;color:var(--accent);font-weight:600;font-size:.85rem}
-"""
+RESULTS_CSS = picks_theme.PAGE_CSS

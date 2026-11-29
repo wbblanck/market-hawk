@@ -1,10 +1,12 @@
 import importlib.util
+import sys
 import json
 import os
 from pathlib import Path
 
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 _spec = importlib.util.spec_from_file_location("picks_results", Path(__file__).resolve().parents[1] / "scripts" / "picks_results.py")
 pr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pr)
@@ -46,3 +48,32 @@ def test_ledger_uses_last_slate_before_the_cutoff(tmp_path):
 
 def test_empty_results_message():
     assert "No finished games yet" in pr.results_html([], "now")
+
+
+def test_missed_panel_explains_a_lost_total():
+    g = _game([dict(market="total", sel="over", line=41.5, odds=-110, p=0.6, ev=0.1, stake=1.0)])
+    g["explain"] = {"total": {"Recent scoring (last 8 games)": 1.4, "Rest": -0.3, "intercept": 44.3, "prediction": 45.0}}
+    scores = pd.DataFrame([dict(game_id=g["id"], home_score=20.0, away_score=10.0)])
+    (row,) = pr.grade({g["id"]: g}, scores)
+    txt = pr.missed_html(row["graded_bets"][0], row)
+    assert "30 points" in txt and "recent scoring" in txt and "One loss is not a verdict" in txt
+
+
+def test_scorecard_parses_the_walkforward_table():
+    import picks_theme
+
+    md = ("## Pooled, test seasons\n\n| model_id | mae_margin | mae_total |\n|---|---|---|\n"
+          "| ridge_v2 | 10.11 | 10.68 |\n| BENCHMARK: line | 9.82 | 10.44 |\n\n### Next\n")
+    rows, _ = picks_theme.parse_scorecard(md)
+    assert [r["model_id"] for r in rows] == ["ridge_v2", "BENCHMARK: line"]
+    assert "none has beaten the market" in picks_theme.scorecard_html(md)
+
+
+def test_logos_cover_every_team_and_aliases():
+    import picks_theme, team_logos
+    assert len(team_logos.LOGOS) == 32
+    for ab in ("LA", "WSH", "KC", "WAS"):
+        assert picks_theme.logo(ab).startswith("<svg")
+    assert picks_theme.logo("XXX") == ""
+    m = picks_theme.matchup("ATL", "MIN", "away")
+    assert m.count('class="tm lean"') == 1 and "Model leans" in m
