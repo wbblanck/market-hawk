@@ -2,7 +2,7 @@
 
 Usage::
 
-    python scripts/price_slate.py [--as-of 2026-11-19T18:00Z] [--days 8] [--model default|elo_v1|ridge_v1|ridge_v2|xgb_v2|stack_v2]
+    python scripts/price_slate.py [--as-of 2026-11-19T18:00Z] [--days 8] [--model default|elo_v1|ridge_v1|ridge_v2|ridge_v3|xgb_v2|stack_v2]
                                   [--oof data/processed/step3_oof_predictions.parquet] [--record-bets] [--db PATH]
 
 Steps (all point in time at ``--as-of``, default now):
@@ -20,9 +20,12 @@ Steps (all point in time at ``--as-of``, default now):
    weather yet. ``--weather-dir`` reads saved Open-Meteo JSON (``<stadium_id>.json``) instead of fetching;
    ``--weather off`` disables the guard. Forecasts are written to ``weather_forecasts.csv`` next to the db.
 
-``--model default`` takes ``pred_margin`` and ``pred_total`` from ``ridge_v2`` (ridge_v1 plus nflverse EPA
-and pre-game QB status; it beat elo_v1 and ridge_v1 on margin, total and win log loss in the 2015-2024
-walk-forward, docs/results/experiments/recommendations_backtest.md). Before fitting, the nflverse
+``--model default`` takes ``pred_margin`` and ``pred_total`` from ``ridge_v3`` (ridge_v2 plus game weather,
+default since 2026-11-29: with day-ahead forecasts it cut totals error by 0.08 points over ridge_v2 in
+2019-2024, docs/results/experiments/weather_forecast_backtest.md; ridge_v2 = ridge_v1 plus nflverse EPA and
+pre-game QB status, docs/results/experiments/recommendations_backtest.md). ridge_v3 takes the stadium
+forecasts fetched for the guard below (also with ``--weather off``); an outdoor game with no forecast gets
+NaN weather (median-imputed). Before fitting, the nflverse
 play-by-play and injury panels are refreshed for the live season (``nfl_market.data.nflverse_ext``), so the
 injury report used is the one published at pricing time. Each price row's ``model_id`` names the model that
 produced it. ``stack_v2`` is used only if
@@ -63,9 +66,11 @@ from nfl_market.models.runner import attach_outcomes
 
 STEP3_OOF = ROOT / "data" / "processed" / "step3_oof_predictions.parquet"
 STACK_OOF = ROOT / "data" / "processed" / "step4_stack_predictions.parquet"
-DEFAULT_MODEL = "ridge_v2"
+DEFAULT_MODEL = "ridge_v3"
 #: models that read the nflverse play-by-play / injury panels
-EXTERNAL_MODELS = {"ridge_v2", "xgb_v2", "stack_v2"}
+EXTERNAL_MODELS = {"ridge_v2", "ridge_v3", "xgb_v2", "stack_v2"}
+#: models that take stadium forecasts for the games they price
+WEATHER_MODELS = {"ridge_v3"}
 
 
 def _utc(ts) -> pd.Timestamp:
@@ -83,6 +88,9 @@ def make_model(model_id: str):
     if model_id == "ridge_v2":
         from nfl_market.models.ridge_model import ridge_v2
         return ridge_v2()
+    if model_id == "ridge_v3":
+        from nfl_market.models.ridge_model import ridge_v3
+        return ridge_v3()
     if model_id == "xgb_v2":
         from nfl_market.models.xgb_model import xgb_v2
         return xgb_v2()
@@ -95,14 +103,21 @@ def make_model(model_id: str):
     raise SystemExit(f"unknown model {model_id!r}")
 
 
-def forward_predictions(games: pd.DataFrame, model_id: str, as_of: pd.Timestamp, upcoming: pd.DataFrame) -> pd.DataFrame:
-    """Fit ``model_id`` on games labelled before ``as_of``; predict ``upcoming`` with outcomes blanked."""
+def forward_predictions(games: pd.DataFrame, model_id: str, as_of: pd.Timestamp, upcoming: pd.DataFrame,
+                        forecasts: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Fit ``model_id`` on games labelled before ``as_of``; predict ``upcoming`` with outcomes blanked.
+
+    ``forecasts`` (``data.weather.game_forecasts``) feed the weather columns of ``WEATHER_MODELS``.
+    """
     train = games[games["label_available_at_utc"].notna() & (games["label_available_at_utc"] < as_of)]
     test = upcoming.copy()
     test["home_score"] = float("nan")
     test["away_score"] = float("nan")
     test["label_available_at_utc"] = pd.NaT
-    p = make_model(model_id).fit(train.reset_index(drop=True)).predict(test.reset_index(drop=True))
+    model = make_model(model_id)
+    if model_id in WEATHER_MODELS and forecasts is not None:
+        model.set_forecasts(forecasts)
+    p = model.fit(train.reset_index(drop=True)).predict(test.reset_index(drop=True))
     p = p.copy()
     p["model_id"] = model_id
     p["fold_id"] = "forward"
@@ -111,11 +126,11 @@ def forward_predictions(games: pd.DataFrame, model_id: str, as_of: pd.Timestamp,
     return p
 
 
-def build_predictions(games, model: str, as_of, upcoming) -> tuple[pd.DataFrame, str, str]:
+def build_predictions(games, model: str, as_of, upcoming, forecasts=None) -> tuple[pd.DataFrame, str, str]:
     """One prediction row per game. Returns (preds, margin_model_id, total_model_id)."""
     if model == "default":
         model = DEFAULT_MODEL
-    p = forward_predictions(games, model, as_of, upcoming)
+    p = forward_predictions(games, model, as_of, upcoming, forecasts)
     p["total_model_id"] = model
     return p, model, model
 
@@ -133,19 +148,24 @@ def quote_lines(quotes: pd.DataFrame, game_ids) -> pd.DataFrame:
     return q.rename(columns={"event_id": "game_id"})[["game_id", "market", "selection", "line"]].drop_duplicates()
 
 
-def weather_guard(edges: pd.DataFrame, upcoming: pd.DataFrame, db: str, weather_dir: str | None) -> pd.DataFrame:
-    """Drop total-market edges of bad-weather outdoor games; save the forecasts next to the db."""
+def stadium_forecasts(upcoming: pd.DataFrame, db: str, weather_dir: str | None) -> pd.DataFrame:
+    """Forecast per upcoming game (``data.weather.game_forecasts``), saved as weather_forecasts.csv by the db."""
     from nfl_market.data.games import _read_raw
-    from nfl_market.data.weather import drop_bad_weather_totals, game_forecasts
+    from nfl_market.data.weather import game_forecasts
 
-    raw = _read_raw(None)
-    sid = raw.set_index("game_id")["stadium_id"]
+    sid = _read_raw(None).set_index("game_id")["stadium_id"]
     fc = game_forecasts(upcoming, sid, weather_dir=weather_dir)
-    out = Path(db).with_name("weather_forecasts.csv") if db != ":memory:" else None
-    if out is not None:
-        fc.to_csv(out, index=False)
+    if db != ":memory:":
+        fc.to_csv(Path(db).with_name("weather_forecasts.csv"), index=False)
     for r in fc[fc["bad_weather"] | fc["weather_unknown"]].itertuples(index=False):
         print(f"weather {r.game_id}: {r.weather_note}")
+    return fc
+
+
+def weather_guard(edges: pd.DataFrame, fc: pd.DataFrame) -> pd.DataFrame:
+    """Drop total-market edges of bad-weather outdoor games."""
+    from nfl_market.data.weather import drop_bad_weather_totals
+
     kept = drop_bad_weather_totals(edges, fc)
     print(f"weather guard: {int(fc['bad_weather'].sum())} bad-weather games, {int(fc['weather_unknown'].sum())} "
           f"outdoor games without a forecast, {len(edges) - len(kept)} total edges dropped")
@@ -156,7 +176,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--as-of", default=None, help="pricing time (UTC); default now")
     ap.add_argument("--days", type=float, default=8.0, help="price games kicking off within this many days")
-    ap.add_argument("--model", default="default", choices=["default", "elo_v1", "ridge_v1", "ridge_v2", "xgb_v2", "stack_v2"])
+    ap.add_argument("--model", default="default",
+                    choices=["default", "elo_v1", "ridge_v1", "ridge_v2", "ridge_v3", "xgb_v2", "stack_v2"])
     ap.add_argument("--no-refresh", action="store_true", help="use the cached nflverse panels as they are")
     ap.add_argument("--oof", default=None, help="OOF predictions for the distribution fit")
     ap.add_argument("--db", default=settings.database_path)
@@ -178,7 +199,10 @@ def main(argv=None) -> int:
         live = tuple(sorted(set(upcoming["season"].astype(int))))
         if not (args.no_refresh and (EXT_DIR / TEAM_PANEL).exists()):
             download(max(live), refresh_seasons=() if args.no_refresh else live)
-    preds, m_id, t_id = build_predictions(games, args.model, as_of, upcoming)
+    model_id = DEFAULT_MODEL if args.model == "default" else args.model
+    forecasts = (stadium_forecasts(upcoming, args.db, args.weather_dir)
+                 if args.weather != "off" or model_id in WEATHER_MODELS else None)
+    preds, m_id, t_id = build_predictions(games, args.model, as_of, upcoming, forecasts)
     preds = preds.merge(upcoming[["game_id", "kickoff_utc"]], on="game_id", how="left")
 
     oof_path = Path(args.oof) if args.oof else (STACK_OOF if args.model == "stack_v2" and STACK_OOF.exists()
@@ -198,7 +222,7 @@ def main(argv=None) -> int:
         edges = compute_edges(store_quotes, read_fair_prices(args.db, latest=False), as_of,
                               stake_policy=settings.stake_policy(), close_policy=settings.close_policy())
         if args.weather != "off":
-            edges = weather_guard(edges, upcoming, args.db, args.weather_dir)
+            edges = weather_guard(edges, forecasts)
         log = BetLogStore(args.db, settings.close_policy())
         bets = []
         for mid in sorted(edges["model_id"].unique()) if not edges.empty else []:
