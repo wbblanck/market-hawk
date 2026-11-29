@@ -319,6 +319,12 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
         wxu = (f'<div class="bet"><span class="pick">Under {wu["line"]:g}</span> <span class="odds">{odds(wu["odds"])}</span>'
                '<span class="meta">Weather under: bad-weather forecast, tracked separately from the model · 1 unit</span></div>'
                if wu else "")
+        ml = [c for c in g.get("cand", []) if c["market"] == "moneyline" and c["ev"] >= 0.02]
+        if ml and not any(b["market"] == "moneyline" for b in g["bets"]):
+            c = max(ml, key=lambda z: z["ev"])
+            wxu += (f'<div class="bet info"><span class="pick">{html.escape(pick_text(c["market"], c["sel"], c["line"], g))}</span> '
+                    f'<span class="odds">{odds(c["odds"])}</span><span class="meta">Moneyline value, info only (not a paper bet): '
+                    f'model {c["p"]*100:.1f}% to win · edge {c["ev"]*100:+.1f}%</span></div>')
         if not bets and started:
             top = sorted(g["cand"], key=lambda z: -z["ev"])[:2]
             lean = "; ".join(f'{pick_text(c["market"], c["sel"], c["line"], g)} {odds(c["odds"])} (edge {c["ev"]*100:+.0f}%)' for c in top)
@@ -385,7 +391,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 {scorecard}
 <ul class="notes">
 <li>Spreads and totals both come from ridge_v3 (ridge_v2 plus stadium weather), trained on 1999 to 2024 plus completed 2026 games.</li>
-<li>The staking rules allow one side bet per game (spread or moneyline, whichever has the higher edge) plus one total. Underdog moneylines win that contest here, which is why no spread bets appear.</li>
+<li>Paper bets allow one spread bet per game plus one total. Moneylines are shown as info only (from Nov 29; earlier moneyline bets stay on the record), because underdog moneylines took almost every side pick before.</li>
 <li>Prices move. A quote older than 3 hours is too stale to stake by the model's own rules, and no bet can be recorded within 15 minutes of kickoff, so re-run before each kickoff.</li>
 </ul></div><script>{JS}</script></body></html>"""
 
