@@ -333,3 +333,25 @@ holdout access:    none
 decision:          nothing adopted; default stays ridge_v3. Proposed to Will: shrink paper-pick prices toward the
                    market, and a forward test of early totals bets scored by CLV against our captured close.
 ```
+
+```
+experiment_id:     20261130-repeat-signal-01
+created_at_utc:    2026-11-30T02:40:00Z
+operator:          Claude (requested by Will)
+hypothesis:        errors carry over week to week, so an adaptive model (ratings updated after every game, a
+                   self-tuning market blend) has something to learn: (P1) market spread errors persist by team,
+                   (P2) market total errors persist by team, (P3) ridge_v3's misses persist by team, (P4) ridge_v3's
+                   weekly skill against the close persists.
+target/grain/T:    team-game ATS / total / ridge_v3 residuals vs the team's previous-3 mean (P1-P3); weekly mean of
+                   (model - close) x (result - close) (P4); ridge_v3 OOF T = kickoff - 24h
+data:              nflverse games (closing spread_line / total_line, capture time unknown); ridge_v3 walk-forward OOF
+charter:           2015-2024, 2,743 games; Bonferroni over 4 tests (alpha 0.0125), 2,000 within-season shuffles
+code/env/command:  python scripts/experiments/repeat_signal.py
+status:            completed
+results:           docs/results/experiments/repeat_signal.md. No test passes (all p > 0.45; every correlation within
+                   one null SD of the shuffle). Other windows (1, 6 games, EWMA) also ~0. Correcting the close by
+                   the team's recent ATS residual (slope fit on earlier seasons) loses 0.006 pts/game.
+holdout access:    none
+decision:          stop rule met: no adaptive model built into the picks page. Unmerged adaptive build kept as a
+                   patch in the project files (market-hawk/adaptive/), not in the repo.
+```
