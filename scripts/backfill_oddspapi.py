@@ -144,6 +144,8 @@ def main(argv: list[str] | None = None) -> int:
 
         frames, per_game = [], {}
         slug = None
+        client.account()  # free: the used count right before the first (free) history call
+        used_before_history = guard.used
         for i, g in enumerate(mapped):
             if slug is None:  # the Pinnacle slug depends on the plan; try each candidate on the first fixture
                 for cand in a.bookmakers.split(","):
@@ -166,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
             frames.append(df)
             per_game[g["game_id"]] = len(df)
             if i == 0:  # probe: history must not have used quota
-                before = guard.used
+                before = used_before_history
                 client.account()
                 summary["probe"] = {"used_before": before, "used_after": guard.used}
                 print(f"probe: used {before} -> {guard.used}", flush=True)
