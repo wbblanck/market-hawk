@@ -28,7 +28,7 @@ adaptive build stops there.
 from __future__ import annotations
 
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -37,9 +37,9 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from nfl_market.data.games import load_games  # noqa: E402
-from nfl_market.holdout import is_holdout  # noqa: E402
-from nfl_market.models.elo import _franchises  # noqa: E402
+from nfl_market.data.games import load_games
+from nfl_market.holdout import is_holdout
+from nfl_market.models.elo import _franchises
 
 OUT = ROOT / "docs" / "results" / "experiments" / "repeat_signal.md"
 OOF = ROOT / "data" / "processed" / "adaptive_ref_oof.parquet"
@@ -119,7 +119,6 @@ def main() -> None:
     N_ROWS = len(tg)
     GROUPS = [idx.to_numpy() for _, idx in tg.groupby(["team", "season"]).groups.items()]
     GROUPS = [np.sort(i) for i in GROUPS]
-    has_model = tg.model_err.notna().to_numpy()
 
     def team_stat(col):
         def f(order):
@@ -216,7 +215,7 @@ def write(res, desc, prac, n_games, n_rows):
                f"Passing: {', '.join(passed)}. See the reading below for what that allows.")
     text = f"""# Repeat-signal test: is there anything for an adaptive model to learn?
 
-Generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} by `python scripts/experiments/repeat_signal.py`.
+Generated {datetime.now(UTC).strftime('%Y-%m-%d %H:%M UTC')} by `python scripts/experiments/repeat_signal.py`.
 Research only. {n_games:,} games from 2015-2024 with an nflverse closing spread and total ({n_rows:,} team-game rows);
 ridge_v3 = walk-forward OOF (T = kickoff - 24h). 2025 (holdout) and 2026 were not read. Pre-registered tests in the
 script docstring; Bonferroni over 4 tests (alpha {ALPHA:.4f}); permutation p-values with {N_PERM:,} shuffles.
