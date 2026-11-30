@@ -1,0 +1,111 @@
+name: Open lines test
+# Pre-registered test 20261130-open-lines-01 (docs/methodology/preregistration_open_lines.md).
+# - backfill: Pinnacle line history for settled 2026 games from OddsPapi (free history calls; at most 20 paid lookups,
+#   never below 150 remaining). Output is encrypted with CAPTURE_PASSPHRASE onto the market-data branch.
+# - score: decrypts that history plus our odds captures and writes aggregate results only (no single game's odds).
+# - predict: commits ridge_v2_open predictions for the coming week (model numbers only) before kickoff.
+on:
+  schedule:
+    - cron: '7 16 * * 2'    # Tue ~11 AM ET: forward predictions for the coming week
+  workflow_dispatch:
+    inputs:
+      task:
+        description: 'backfill, score, predict, or all (backfill then score)'
+        default: 'all'
+      dry_run:
+        description: 'backfill: only read /account (free), make no other call (true/false)'
+        default: 'false'
+  push:
+    branches: [claude/project-thread-ebg744]
+    paths: ['.github/open-lines-run']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: open-lines
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ODDSPAPI_API_KEY: ${{ secrets.ODDSPAPI_API_KEY || secrets.ODDS_PAPI }}
+      CAPTURE_PASSPHRASE: ${{ secrets.CAPTURE_PASSPHRASE }}
+      TASK: ${{ github.event.inputs.task || (github.event_name == 'schedule' && 'predict') || 'all' }}
+      DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+    steps:
+      - name: Require the encryption passphrase
+        run: |
+          if [ -z "$CAPTURE_PASSPHRASE" ]; then echo "::error::CAPTURE_PASSPHRASE secret missing"; exit 1; fi
+      - uses: actions/checkout@v4
+      - name: Task from the trigger file (push runs only; first word = task, second = dry_run)
+        if: github.event_name == 'push'
+        run: |
+          read -r t d < .github/open-lines-run || true
+          echo "TASK=${t:-all}" >> "$GITHUB_ENV"
+          echo "DRY_RUN=${d:-false}" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e .
+      - name: nflverse schedule and panels
+        run: |
+          python -c "from nfl_market.data.games import download_games; download_games(refresh=True)"
+          python -m nfl_market.data.nflverse_ext --last-season 2026 --refresh 2026
+      - name: Check out the market-data branch
+        run: |
+          git config user.name "market-hawk-capture"
+          git config user.email "market-hawk-capture@users.noreply.github.com"
+          git fetch --depth 1 origin market-data
+          git worktree add store FETCH_HEAD
+          git -C store checkout -B market-data
+      - name: Backfill Pinnacle history (OddsPapi)
+        if: env.TASK == 'backfill' || env.TASK == 'all'
+        run: |
+          if [ -z "$ODDSPAPI_API_KEY" ]; then echo "::error::no OddsPapi secret (ODDSPAPI_API_KEY or ODDS_PAPI)"; exit 1; fi
+          ARGS="--out out/oddspapi"
+          [ "$DRY_RUN" = "true" ] && ARGS="$ARGS --dry-run"
+          set +e; python scripts/backfill_oddspapi.py $ARGS; rc=$?; set -e
+          mkdir -p store/oddspapi
+          cp out/oddspapi/backfill_summary.json store/oddspapi/backfill_summary_$(date -u +%Y%m%dT%H%M%SZ).json || true
+          if [ -f out/oddspapi/pinnacle_ticks_2026.jsonl.gz ]; then
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in out/oddspapi/pinnacle_ticks_2026.jsonl.gz \
+              -out store/oddspapi/pinnacle_ticks_2026.jsonl.gz.enc -pass env:CAPTURE_PASSPHRASE
+          fi
+          echo "backfill exit $rc"
+          [ $rc -eq 0 ] || [ "$TASK" = "backfill" ] || exit $rc
+      - name: Score the pre-registered test
+        if: env.TASK == 'score' || env.TASK == 'all'
+        run: |
+          mkdir -p dec/captures
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in store/oddspapi/pinnacle_ticks_2026.jsonl.gz.enc \
+            -out dec/ticks.jsonl.gz -pass env:CAPTURE_PASSPHRASE
+          shopt -s globstar nullglob
+          for f in store/captures/**/*.enc; do
+            d="dec/captures/${f#store/captures/}"; d="${d%.enc}"; mkdir -p "$(dirname "$d")"
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$f" -out "$d" -pass env:CAPTURE_PASSPHRASE
+          done
+          mkdir -p store/results
+          python scripts/experiments/open_lines_test.py --ticks dec/ticks.jsonl.gz --captures dec/captures \
+            --out store/results/open_lines_2026.md --json store/results/open_lines_2026.json
+          rm -rf dec
+      - name: Forward predictions (commit before kickoff)
+        if: env.TASK == 'predict'
+        run: |
+          python scripts/predict_open_week.py --out store/predictions/2026
+      - name: Commit to market-data
+        if: always()
+        run: |
+          rm -rf out dec
+          cd store
+          git add -A oddspapi results predictions 2>/dev/null || true
+          MSG="open-lines: $TASK $(date -u +%Y-%m-%dT%H:%MZ)"
+          [ -f predictions/2026/LATEST_SHA256 ] && MSG="$MSG $(cat predictions/2026/LATEST_SHA256)"
+          git commit -m "$MSG" || exit 0
+          for i in 1 2 3 4; do
+            if git pull --rebase origin market-data 2>/dev/null || true; git push origin HEAD:market-data; then exit 0; fi
+            git rebase --abort 2>/dev/null || true
+            sleep $((i*5))
+          done
+          exit 1
