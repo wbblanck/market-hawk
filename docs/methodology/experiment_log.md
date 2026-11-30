@@ -335,6 +335,27 @@ decision:          nothing adopted; default stays ridge_v3. Proposed to Will: sh
 ```
 
 ```
+experiment_id:     20261130-open-lines-01
+created_at_utc:    2026-11-30T02:58:00Z (pre-registration committed in dec572c before any 2026 Pinnacle history was read)
+operator:          Claude (requested by Will)
+hypothesis:        (P1) ridge_v2_open totals bet at the Pinnacle line at t_bet = max(open, kickoff - 6d) beat the
+                   locked 15-minute Pinnacle close by more than a naive league-average control AND beat the vig
+                   (CLV-EV > 0); (P2) the same for spreads. Out-of-sample confirmation of the post-hoc lead in
+                   20261129-anchor-totals-01.
+target/grain/T:    line CLV and CLV-EV per bet; ridge_v2_open T = kickoff - 6 days
+data:              OddsPapi Pinnacle (pinnacle+30) change log for settled 2026 games, encrypted on market-data;
+                   2025 holdout fixtures refused before any request
+charter:           docs/methodology/preregistration_open_lines.md (definitions, B=10,000 week bootstrap, Holm over
+                   P1/P2, min 60 bets, kill rule)
+code/env/command:  .github/workflows/open-lines.yml (backfill_oddspapi.py, experiments/open_lines_test.py)
+status:            completed (run 46346247243, 2026-11-30 03:40 UTC)
+results:           docs/results/experiments/open_lines_2026.md. 177 games, 3,198,757 Pinnacle records. P1 totals:
+                   140 bets, line CLV +0.01 (naive -0.38; diff +0.39, one-sided 95% lower 0.22), CLV-EV -3.5%
+                   (lower -5.1%) -> fail. P2 spreads: 140 bets, line CLV +0.17 (naive +0.13), CLV-EV -1.9% -> fail.
+holdout access:    none (kept closed: nothing to confirm)
+decision:          discard. Kill rule met: no forward predictions; recommend removing the early-totals paper line
+                   from the picks page (needs Will's OK). The PR 19 +0.57 lead did not survive a sharp close.
+
 experiment_id:     20261130-repeat-signal-01
 created_at_utc:    2026-11-30T02:40:00Z
 operator:          Claude (requested by Will)

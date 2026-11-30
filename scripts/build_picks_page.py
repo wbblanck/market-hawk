@@ -457,7 +457,6 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <p><b>Paper bets.</b> When the model's edge over the price is at least 2%, the page records a pretend 1-unit bet. Nothing is ever staked. "Units" is the profit or loss on those pretend bets: a win at +200 is +2.00 units, a loss is -1.00.</p>
 <p><b>Status.</b> Open means a paper bet could still be recorded. Locked means kickoff is within 15 minutes or has passed. Final means the score is in and the bet is settled in Results.</p>
 <p><b>Big gap.</b> The model and market differ by 3 points or more. That usually means the market knows something the model cannot see, so treat it as a question, not an opportunity.</p>
-<p><b>Early total.</b> When the model alone differs from the market total by a point or more, the page notes a 1-unit paper total. Its record is kept separately and judged mainly on whether the line moves toward it by kickoff (closing-line value), which the backtest suggested it might.</p>
 <p><b>Watch list.</b> The game falls into a pattern that looked good in the 2015 to 2024 backtest (Monday night and primetime unders, the model's side when a team is off a bye, the away team when the total is 49 or more). None of them passed the statistical checks, so they are noted as separate 1-unit paper picks to see whether they hold up, not counted in the model's record.</p>
 <p><b>What it cannot see.</b> Injuries other than the listed starting quarterback, and the 2025 season, which is held out on purpose. Weather comes from the stadium forecast at pricing time.</p></details>
 {results}
@@ -502,7 +501,7 @@ def main(argv=None) -> int:
     mp_path = Path(a.db).with_name("model_predictions.csv")
     add_model_numbers(games_out, pd.read_csv(mp_path) if mp_path.exists() else None)
     explain = explain_all(games_out, now, forecasts)
-    n_et = add_early_totals(games_out, now)
+    # Early totals stopped 2026-11-30: the pre-registered Pinnacle test failed (docs/results/experiments/open_lines_2026.md)
     n_wx = add_weather_unders(games_out, forecasts, now)
     n_wl = add_watch_list(games_out, now)
     stamp = f"Updated {now.astimezone(ET).strftime('%a %b %-d at %-I:%M %p ET')}."
@@ -513,7 +512,7 @@ def main(argv=None) -> int:
     results = results_for(a.picks_dir, stamp)
     Path(a.out).write_text(build(games_out, explain, stamp, results, ctx))
     print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out)} paper bets, "
-          f"{n_wx} weather unders, {n_wl} watch-list notes, {n_et} early totals")
+          f"{n_wx} weather unders, {n_wl} watch-list notes")
     return 0
 
 
