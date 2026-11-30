@@ -99,8 +99,8 @@ def orientation(raw: pd.DataFrame, lines: pd.DataFrame) -> tuple[bool, dict]:
             agree += abs(c.board.line - (-nfl[gid])) <= ORIENT_TOL
         res[flag] = (agree / n if n else 0.0, n)
     best = max(res, key=lambda f: res[f][0])
-    return best, {"handicap_is_p1": {str(k): {"agree": round(v[0], 3), "n": v[1]} for k, v in res.items()},
-                  "chosen": best, "passes": res[best][0] >= ORIENT_MIN}
+    return best, {"handicap_is_p1": {str(k): {"agree": round(float(v[0]), 3), "n": int(v[1])} for k, v in res.items()},
+                  "chosen": bool(best), "passes": bool(res[best][0] >= ORIENT_MIN)}
 
 
 # ------------------------------------------------------------------- rows
@@ -254,8 +254,8 @@ def captured_close_check(captures: Path, games: pd.DataFrame, closes: pd.DataFra
     d = pd.DataFrame(out)
     if d.empty:
         return {"games": 0}
-    return {"pairs": len(d), "exact_pct": round(100 * (d.abs_diff < 1e-9).mean(), 1),
-            "within_half_pct": round(100 * (d.abs_diff <= 0.5).mean(), 1),
+    return {"pairs": len(d), "exact_pct": round(float(100 * (d.abs_diff < 1e-9).mean()), 1),
+            "within_half_pct": round(float(100 * (d.abs_diff <= 0.5).mean()), 1),
             "by_market": d.groupby("market").abs_diff.agg(["count", "mean"]).round(3).to_dict("index")}
 
 

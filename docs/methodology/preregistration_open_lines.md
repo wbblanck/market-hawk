@@ -99,11 +99,18 @@ hours before kickoff; agreement of reconstructed closes with captured ones.
 
 ## Pre-kickoff commitments
 
-From now on, `.github/workflows/open-lines.yml` writes ridge_v2_open's predictions for the coming week on
+If P1 passes, `.github/workflows/open-lines.yml` writes ridge_v2_open's predictions for the coming week on
 Tuesdays and commits them to the `market-data` branch as plain CSV. The file holds model numbers only, no odds.
 The commit message carries the file's sha256, and the GitHub server push time proves the predictions existed
 before kickoff. Forward bets are scored only from predictions committed before their kickoff.
 
 ## Deviations
 
-None yet.
+- 2026-11-30, before any history was read: this account's plan refuses the `pinnacle+30` slug (HTTP 403
+  "Restricted bookmaker(s)") and serves Pinnacle as `pinnacle`. The backfill tries `pinnacle+30` first, then
+  `pinnacle`, and records the slug it used. The delay of the `pinnacle` feed is not documented; it only matters for
+  timestamps within seconds of the cutoff.
+- 2026-11-30: the first two backfill attempts stopped on code errors after spending 3 paid lookups each (65 -> 71 of
+  250 used). No odds were read.
+- 2026-11-30, after the result: P1 failed, so the kill rule fired. The Tuesday prediction schedule is switched
+  off (the workflow can still be run by hand) and the 2025 holdout stays closed.

@@ -348,5 +348,11 @@ data:              OddsPapi Pinnacle (pinnacle+30) change log for settled 2026 g
 charter:           docs/methodology/preregistration_open_lines.md (definitions, B=10,000 week bootstrap, Holm over
                    P1/P2, min 60 bets, kill rule)
 code/env/command:  .github/workflows/open-lines.yml (backfill_oddspapi.py, experiments/open_lines_test.py)
-status:            running
+status:            completed (run 46346247243, 2026-11-30 03:40 UTC)
+results:           docs/results/experiments/open_lines_2026.md. 177 games, 3,198,757 Pinnacle records. P1 totals:
+                   140 bets, line CLV +0.01 (naive -0.38; diff +0.39, one-sided 95% lower 0.22), CLV-EV -3.5%
+                   (lower -5.1%) -> fail. P2 spreads: 140 bets, line CLV +0.17 (naive +0.13), CLV-EV -1.9% -> fail.
+holdout access:    none (kept closed: nothing to confirm)
+decision:          discard. Kill rule met: no forward predictions; recommend removing the early-totals paper line
+                   from the picks page (needs Will's OK). The PR 19 +0.57 lead did not survive a sharp close.
 ```

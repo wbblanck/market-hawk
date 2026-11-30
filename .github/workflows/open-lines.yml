@@ -4,9 +4,9 @@ name: Open lines test
 #   never below 150 remaining). Output is encrypted with CAPTURE_PASSPHRASE onto the market-data branch.
 # - score: decrypts that history plus our odds captures and writes aggregate results only (no single game's odds).
 # - predict: commits ridge_v2_open predictions for the coming week (model numbers only) before kickoff.
+# The pre-registered kill rule fired on 2026-11-30 (P1 failed), so the Tuesday prediction schedule is off; run any
+# task by hand from the Actions tab.
 on:
-  schedule:
-    - cron: '7 16 * * 2'    # Tue ~11 AM ET: forward predictions for the coming week
   workflow_dispatch:
     inputs:
       task:
@@ -15,9 +15,6 @@ on:
       dry_run:
         description: 'backfill: only read /account (free), make no other call (true/false)'
         default: 'false'
-  push:
-    branches: [claude/project-thread-ebg744]
-    paths: ['.github/open-lines-run']
 
 permissions:
   contents: write
@@ -33,19 +30,13 @@ jobs:
     env:
       ODDSPAPI_API_KEY: ${{ secrets.ODDSPAPI_API_KEY || secrets.ODDS_PAPI }}
       CAPTURE_PASSPHRASE: ${{ secrets.CAPTURE_PASSPHRASE }}
-      TASK: ${{ github.event.inputs.task || (github.event_name == 'schedule' && 'predict') || 'all' }}
+      TASK: ${{ github.event.inputs.task || 'all' }}
       DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
     steps:
       - name: Require the encryption passphrase
         run: |
           if [ -z "$CAPTURE_PASSPHRASE" ]; then echo "::error::CAPTURE_PASSPHRASE secret missing"; exit 1; fi
       - uses: actions/checkout@v4
-      - name: Task from the trigger file (push runs only; first word = task, second = dry_run)
-        if: github.event_name == 'push'
-        run: |
-          read -r t d _ < .github/open-lines-run || true
-          echo "TASK=${t:-all}" >> "$GITHUB_ENV"
-          echo "DRY_RUN=${d:-false}" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with: {python-version: "3.11", cache: pip}
       - run: pip install -e .
