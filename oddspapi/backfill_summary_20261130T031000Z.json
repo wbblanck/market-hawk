@@ -1,0 +1,31 @@
+{
+  "bookmaker": "pinnacle+30",
+  "max_paid": 20,
+  "floor": 150,
+  "account_keys": [
+    "api_key",
+    "created_at",
+    "current_subscription_id",
+    "customer_segment",
+    "email",
+    "email_verified",
+    "language_code",
+    "language_name",
+    "subscriptions"
+  ],
+  "used_start": 65,
+  "limit": 250,
+  "used_end": 65,
+  "paid_calls": 0,
+  "remaining_end": 185,
+  "calls": [
+    {
+      "endpoint": "account",
+      "status": 200
+    },
+    {
+      "endpoint": "account",
+      "status": 200
+    }
+  ]
+}
