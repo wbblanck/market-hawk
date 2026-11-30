@@ -376,3 +376,29 @@ holdout access:    none
 decision:          stop rule met: no adaptive model built into the picks page. Unmerged adaptive build kept as a
                    patch in the project files (market-hawk/adaptive/), not in the repo.
 ```
+
+```
+experiment_id:     20261130-repeat-signal-audit-01
+created_at_utc:    2026-11-30T05:40:00Z
+operator:          Claude (requested by Will)
+hypothesis:        the null result of 20261130-repeat-signal-01 is real, not a blind spot: (A) the test has power
+                   against a bettable carry-over; (B) an independent implementation reproduces it; (C) no carry-over
+                   after adjusting for opponents; (D) ML state-space drift of team ATS mispricing is zero; (E) no
+                   carry-over in weeks 2-6, after QB changes, or in offense / defense separately; (F) same answer on
+                   an independent line source.
+target/grain/T:    team-game ATS / total / ridge_v3 residuals; game-level opponent-adjusted ridge signal
+data:              nflverse games + ridge_v3 OOF; nflverse QB panel; AusSportsBetting closes 2014-2024 (Pinnacle to
+                   Feb 2018, bet365 after; personal-use file kept local, aggregates only)
+charter:           2015-2024 (F: 2014-2024); permutation nulls (2,000; C: 500); Holm over the 5 splits in E
+code/env/command:  python scripts/experiments/repeat_signal_audit.py (~15 min)
+status:            completed
+results:           docs/results/experiments/repeat_signal_audit.md. (A) planted carry-over of SD 2.5 pts is the
+                   first bettable size (top-20% ATS 52.8%) and is detected 81.5% of the time; SD 2.0 (51.5%, not
+                   bettable) 39%. (B) reproduces P1-P3 to 4 dp. (C) corr -0.014, p 0.48. (D) ML puts team ATS
+                   mispricing level and drift at 0 (LR p 0.75); ridge_v3 has a 0.74-pt season-level team miss, not
+                   significant (p 0.54). (E) nothing passes Holm (QB change -0.05, p 0.15 raw). (F) P1 -0.009 p 0.54,
+                   P2 -0.012 p 0.83. Gray and Gray (1997): NFL inefficiencies dissipate over time, consistent.
+holdout access:    none
+decision:          verdict of 20261130-repeat-signal-01 stands; no adaptive model. Reference reading: Will's quant
+                   list (Labbe ch. 8, Sarkka 6.1, Bayes Rules ch. 15, Palomar 3.6).
+```
