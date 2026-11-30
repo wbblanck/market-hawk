@@ -97,6 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-paid", type=int, default=20)
     p.add_argument("--floor", type=int, default=150)
     p.add_argument("--limit-fixtures", type=int, default=None, help="stop after this many history calls")
+    p.add_argument("--bookmakers", default="pinnacle+30,pinnacle", help="Pinnacle slugs to try, in order")
     p.add_argument("--dry-run", action="store_true", help="free calls only: /account, nothing else")
     a = p.parse_args(argv)
 
@@ -142,9 +143,26 @@ def main(argv: list[str] | None = None) -> int:
             mapped = mapped[:a.limit_fixtures]
 
         frames, per_game = [], {}
+        slug = None
         for i, g in enumerate(mapped):
-            body = client.historical(g["fixture_id"])
-            df = parse_history(body, defs, g)
+            if slug is None:  # the Pinnacle slug depends on the plan; try each candidate on the first fixture
+                for cand in a.bookmakers.split(","):
+                    try:
+                        body = client.historical(g["fixture_id"], bookmakers=cand)
+                    except OddsPapiError as e:
+                        if e.status == 403:
+                            print(f"bookmaker {cand}: 403 {e.code}", flush=True)
+                            continue
+                        raise
+                    slug = cand
+                    break
+                if slug is None:
+                    raise QuotaExceeded(f"no Pinnacle slug allowed on this plan (tried {a.bookmakers})")
+                summary["bookmaker"] = slug
+                print(f"using bookmaker slug {slug}", flush=True)
+            else:
+                body = client.historical(g["fixture_id"], bookmakers=slug)
+            df = parse_history(body, defs, g, bookmaker=slug)
             frames.append(df)
             per_game[g["game_id"]] = len(df)
             if i == 0:  # probe: history must not have used quota
