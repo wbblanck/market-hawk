@@ -43,7 +43,7 @@ jobs:
       - name: Task from the trigger file (push runs only; first word = task, second = dry_run)
         if: github.event_name == 'push'
         run: |
-          read -r t d < .github/open-lines-run || true
+          read -r t d _ < .github/open-lines-run || true
           echo "TASK=${t:-all}" >> "$GITHUB_ENV"
           echo "DRY_RUN=${d:-false}" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5

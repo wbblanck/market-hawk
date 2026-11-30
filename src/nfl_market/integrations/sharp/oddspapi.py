@@ -218,7 +218,8 @@ def nfl_tournament_id(tournaments: list[dict]) -> int:
         name = str(t.get("tournamentName", "")).strip().lower()
         if slug == "nfl" or name in ("nfl", "national football league"):
             return int(t["tournamentId"])
-    raise ValueError("no NFL tournament in /tournaments?sportId=14")
+    seen = [(t.get("tournamentId"), t.get("tournamentSlug"), t.get("tournamentName")) for t in tournaments][:20]
+    raise ValueError(f"no NFL tournament in /tournaments?sportId=14: {seen}")
 
 
 @dataclass(frozen=True)

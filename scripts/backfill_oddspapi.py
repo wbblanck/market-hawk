@@ -34,6 +34,7 @@ from nfl_market.integrations.sharp.oddspapi import (
     PINNACLE,
     OddsPapiClient,
     OddsPapiError,
+    numeric_fields,
     QuotaExceeded,
     QuotaGuard,
     game_line_markets,

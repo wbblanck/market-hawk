@@ -106,11 +106,17 @@ def main_line_at(ticks: pd.DataFrame, market: str, t) -> Board | None:
                  r["limit_a"], r["limit_b"], float(r["overround"]))
 
 
-def open_time(ticks: pd.DataFrame, market: str, max_scan: int = 2000) -> pd.Timestamp | None:
-    """Earliest record time at which the game has a main line in ``market``."""
-    times = ticks.loc[ticks["market"] == market, "created_at_utc"].drop_duplicates().sort_values()
-    for t in times.iloc[:max_scan]:
-        if main_line_at(ticks, market, t) is not None:
+def open_time(ticks: pd.DataFrame, market: str) -> pd.Timestamp | None:
+    """Earliest record time at which the game has a main line in ``market`` (some line with both sides active).
+
+    One pass over the records in time order, so it is linear in the number of records."""
+    a, b = SIDES[market]
+    q = ticks[ticks["market"] == market].sort_values("created_at_utc", kind="stable")
+    state: dict[tuple[float, str], bool] = {}
+    for t, grp in q.groupby("created_at_utc", sort=True):
+        for line, sel, act in zip(grp["line"], grp["selection"], grp["active"]):
+            state[(float(line), sel)] = bool(act)
+        if any(state.get((ln, a)) and state.get((ln, b)) for ln, _ in state):
             return pd.Timestamp(t)
     return None
 
