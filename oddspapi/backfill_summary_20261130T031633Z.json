@@ -1,0 +1,128 @@
+{
+  "bookmaker": "pinnacle",
+  "max_paid": 20,
+  "floor": 150,
+  "account_keys": [
+    "api_key",
+    "created_at",
+    "current_subscription_id",
+    "customer_segment",
+    "email",
+    "email_verified",
+    "language_code",
+    "language_name",
+    "subscriptions"
+  ],
+  "used_start": 68,
+  "limit": 250,
+  "account_numeric_fields": {
+    "subscriptions.0.sport_ids.0": 10,
+    "subscriptions.0.sport_ids.1": 11,
+    "subscriptions.0.sport_ids.2": 12,
+    "subscriptions.0.sport_ids.3": 13,
+    "subscriptions.0.sport_ids.4": 14,
+    "subscriptions.0.sport_ids.5": 15,
+    "subscriptions.0.sport_ids.6": 16,
+    "subscriptions.0.sport_ids.7": 17,
+    "subscriptions.0.sport_ids.8": 18,
+    "subscriptions.0.sport_ids.9": 19,
+    "subscriptions.0.sport_ids.10": 20,
+    "subscriptions.0.sport_ids.11": 21,
+    "subscriptions.0.sport_ids.12": 22,
+    "subscriptions.0.sport_ids.13": 23,
+    "subscriptions.0.sport_ids.14": 24,
+    "subscriptions.0.sport_ids.15": 25,
+    "subscriptions.0.sport_ids.16": 26,
+    "subscriptions.0.sport_ids.17": 27,
+    "subscriptions.0.sport_ids.18": 28,
+    "subscriptions.0.sport_ids.19": 29,
+    "subscriptions.0.sport_ids.20": 30,
+    "subscriptions.0.sport_ids.21": 31,
+    "subscriptions.0.sport_ids.22": 32,
+    "subscriptions.0.sport_ids.23": 33,
+    "subscriptions.0.sport_ids.24": 34,
+    "subscriptions.0.sport_ids.25": 35,
+    "subscriptions.0.sport_ids.26": 36,
+    "subscriptions.0.sport_ids.27": 37,
+    "subscriptions.0.sport_ids.28": 38,
+    "subscriptions.0.sport_ids.29": 39,
+    "subscriptions.0.sport_ids.30": 40,
+    "subscriptions.0.sport_ids.31": 41,
+    "subscriptions.0.sport_ids.32": 42,
+    "subscriptions.0.sport_ids.33": 43,
+    "subscriptions.0.sport_ids.34": 44,
+    "subscriptions.0.sport_ids.35": 45,
+    "subscriptions.0.sport_ids.36": 46,
+    "subscriptions.0.sport_ids.37": 47,
+    "subscriptions.0.sport_ids.38": 48,
+    "subscriptions.0.sport_ids.39": 49,
+    "subscriptions.0.sport_ids.40": 50,
+    "subscriptions.0.sport_ids.41": 51,
+    "subscriptions.0.sport_ids.42": 52,
+    "subscriptions.0.sport_ids.43": 53,
+    "subscriptions.0.sport_ids.44": 54,
+    "subscriptions.0.sport_ids.45": 55,
+    "subscriptions.0.sport_ids.46": 56,
+    "subscriptions.0.sport_ids.47": 57,
+    "subscriptions.0.sport_ids.48": 58,
+    "subscriptions.0.sport_ids.49": 59,
+    "subscriptions.0.sport_ids.50": 60,
+    "subscriptions.0.sport_ids.51": 61,
+    "subscriptions.0.sport_ids.52": 62,
+    "subscriptions.0.sport_ids.53": 63,
+    "subscriptions.0.sport_ids.54": 64,
+    "subscriptions.0.sport_ids.55": 65,
+    "subscriptions.0.sport_ids.56": 66,
+    "subscriptions.0.sport_ids.57": 67,
+    "subscriptions.0.sport_ids.58": 68,
+    "subscriptions.0.websocket_access": 0,
+    "subscriptions.0.request_limit": 250,
+    "subscriptions.0.request_count": 68
+  },
+  "tournament_id": 31,
+  "fixtures_listed": 177,
+  "market_defs": 902,
+  "market_defs_by_type": {
+    "spread": 501,
+    "total": 401
+  },
+  "periods": [
+    "result"
+  ],
+  "mapping": {
+    "ok": 177
+  },
+  "probe": {
+    "used_before": 68,
+    "used_after": 71
+  },
+  "stopped": "history probe changed the used count; stopping",
+  "used_end": 71,
+  "paid_calls": 3,
+  "remaining_end": 179,
+  "calls": [
+    {
+      "endpoint": "account",
+      "status": 200
+    },
+    {
+      "endpoint": "tournaments",
+      "status": 200
+    },
+    {
+      "endpoint": "fixtures",
+      "status": 200
+    },
+    {
+      "endpoint": "markets",
+      "status": 200
+    },
+    {
+      "endpoint": "historical-odds",
+      "status": 403
+    },
+    {
+      "...": 3
+    }
+  ]
+}
