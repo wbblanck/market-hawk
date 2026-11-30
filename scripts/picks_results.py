@@ -285,10 +285,7 @@ def early_totals_html(rows: list[dict]) -> str:
     """Separate record for the early-totals test: win/loss at the early price and closing-line value."""
     es = [(r, r["graded_early"]) for r in rows if r.get("graded_early")]
     if not es:
-        return ('<p class="fine"><b>Early totals</b> (separate test, started Nov 29): a 1-unit paper total at the first '
-                'price where the model alone differs from the market by a point or more, judged mainly on whether the '
-                'line moves our way by kickoff. None settled yet. Backtest 2016-2024: the line moved our way by 0.57 '
-                'points on average, record 53.5%.</p>')
+        return ''
     w = sum(b["result"] == "win" for _, b in es)
     l = sum(b["result"] == "loss" for _, b in es)
     p = sum(b["result"] == "push" for _, b in es)
@@ -299,7 +296,7 @@ def early_totals_html(rows: list[dict]) -> str:
         clv_txt = (f' Line moved our way by {sum(clv) / len(clv):+.2f} points on average; better than the close on '
                    f'{sum(c > 0 for c in clv)} of {len(clv)}, worse on {sum(c < 0 for c in clv)}.')
     return (f'<p class="fine"><b>Early totals</b> (separate test, not in the record above): {w}-{l}-{p}, {u:+.2f} units.'
-            f'{clv_txt} Backtest 2016-2024: +0.57 points, 53.5%.</p>')
+            f'{clv_txt} Stopped Nov 30: on 2026 Pinnacle lines the idea showed no edge (+0.01 points, 140 bets).</p>')
 
 
 def results_html(rows: list[dict], stamp: str) -> str:
