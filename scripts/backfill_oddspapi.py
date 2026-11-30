@@ -109,6 +109,8 @@ def main(argv: list[str] | None = None) -> int:
         acct = client.account()
         summary["account_keys"] = sorted(acct.keys()) if isinstance(acct, dict) else str(type(acct))
         summary["used_start"], summary["limit"] = guard.used, guard.limit
+        summary["account_numeric_fields"] = numeric_fields(acct) if isinstance(acct, dict) else {}
+        print(f"account numeric fields: {summary['account_numeric_fields']}", flush=True)
         print(f"account: used {guard.used} of {guard.limit}; remaining {guard.remaining}", flush=True)
         if guard.used is None or guard.limit is None:
             raise QuotaExceeded("could not read used/limit from /account; stopping before any paid call "

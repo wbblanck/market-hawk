@@ -99,7 +99,7 @@ jobs:
         run: |
           rm -rf out dec
           cd store
-          git add -A oddspapi results predictions 2>/dev/null || true
+          for d in oddspapi results predictions; do [ -e "$d" ] && git add -A "$d"; done
           MSG="open-lines: $TASK $(date -u +%Y-%m-%dT%H:%MZ)"
           [ -f predictions/2026/LATEST_SHA256 ] && MSG="$MSG $(cat predictions/2026/LATEST_SHA256)"
           git commit -m "$MSG" || exit 0

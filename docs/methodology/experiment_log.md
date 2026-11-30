@@ -333,3 +333,20 @@ holdout access:    none
 decision:          nothing adopted; default stays ridge_v3. Proposed to Will: shrink paper-pick prices toward the
                    market, and a forward test of early totals bets scored by CLV against our captured close.
 ```
+
+```
+experiment_id:     20261130-open-lines-01
+created_at_utc:    2026-11-30T02:58:00Z (pre-registration committed in dec572c before any 2026 Pinnacle history was read)
+operator:          Claude (requested by Will)
+hypothesis:        (P1) ridge_v2_open totals bet at the Pinnacle line at t_bet = max(open, kickoff - 6d) beat the
+                   locked 15-minute Pinnacle close by more than a naive league-average control AND beat the vig
+                   (CLV-EV > 0); (P2) the same for spreads. Out-of-sample confirmation of the post-hoc lead in
+                   20261129-anchor-totals-01.
+target/grain/T:    line CLV and CLV-EV per bet; ridge_v2_open T = kickoff - 6 days
+data:              OddsPapi Pinnacle (pinnacle+30) change log for settled 2026 games, encrypted on market-data;
+                   2025 holdout fixtures refused before any request
+charter:           docs/methodology/preregistration_open_lines.md (definitions, B=10,000 week bootstrap, Holm over
+                   P1/P2, min 60 bets, kill rule)
+code/env/command:  .github/workflows/open-lines.yml (backfill_oddspapi.py, experiments/open_lines_test.py)
+status:            running
+```

@@ -51,32 +51,62 @@ def api_key() -> str | None:
     return None
 
 
+def _flatten(d: Any, prefix: str = "") -> dict[str, Any]:
+    """Nested dicts/lists -> {"a.b.0.c": value} (lower-case keys)."""
+    out: dict[str, Any] = {}
+    if isinstance(d, dict):
+        for k, v in d.items():
+            out.update(_flatten(v, f"{prefix}{str(k).lower()}."))
+    elif isinstance(d, list):
+        for i, v in enumerate(d):
+            out.update(_flatten(v, f"{prefix}{i}."))
+    else:
+        out[prefix.rstrip(".")] = d
+    return out
+
+
+def numeric_fields(account: dict[str, Any]) -> dict[str, float]:
+    """Only the numeric fields of an /account body (safe to log: never the key, email or other strings)."""
+    out = {}
+    for k, v in _flatten(account).items():
+        if k.split(".")[-1] in ("api_key", "apikey", "email"):
+            continue
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            out[k] = v
+    return out
+
+
+USED_KEYS = ("requestsused", "usedrequests", "requests_used", "used_requests", "used", "usage", "requestcount",
+             "request_count")
+LIMIT_KEYS = ("requestlimit", "requestslimit", "request_limit", "requests_limit", "limit", "quota", "maxrequests",
+              "max_requests")
+
+
 def _usage_numbers(account: dict[str, Any]) -> tuple[int | None, int | None]:
-    """(used, limit) from an /account body. The field names are not documented, so search likely keys."""
-    flat: dict[str, Any] = {}
-
-    def walk(d, prefix=""):
-        if isinstance(d, dict):
-            for k, v in d.items():
-                walk(v, f"{prefix}{k}.".lower())
-        else:
-            flat[prefix.rstrip(".")] = d
-
-    walk(account)
+    """(used, limit) from an /account body. The field names are not documented, so look for likely keys, preferring
+    the current subscription's entry when subscriptions are listed."""
+    flat = numeric_fields(account)
+    cur = account.get("current_subscription_id") if isinstance(account, dict) else None
+    subs = account.get("subscriptions") if isinstance(account, dict) else None
+    prefer = None
+    if isinstance(subs, list) and cur is not None:
+        for i, s_ in enumerate(subs):
+            if isinstance(s_, dict) and any(s_.get(k) == cur for k in ("id", "subscription_id", "subscriptionId")):
+                prefer = f"subscriptions.{i}."
+    elif isinstance(subs, list) and len(subs) == 1:
+        prefer = "subscriptions.0."
 
     def pick(words):
-        for k, v in flat.items():
-            last = k.split(".")[-1]
-            if any(w == last or last.endswith(w) for w in words):
-                try:
-                    return int(float(v))
-                except (TypeError, ValueError):
-                    continue
+        hits = [(k, v) for k, v in flat.items() if k.split(".")[-1] in words]
+        if prefer:
+            hits = [h for h in hits if h[0].startswith(prefer)] or hits
+        for w in words:  # word order = preference
+            for k, v in hits:
+                if k.split(".")[-1] == w:
+                    return int(v)
         return None
 
-    used = pick(("requestsused", "usedrequests", "requests_used", "used"))
-    limit = pick(("requestlimit", "requestslimit", "request_limit", "limit", "quota"))
-    return used, limit
+    return pick(USED_KEYS), pick(LIMIT_KEYS)
 
 
 @dataclass

@@ -171,3 +171,13 @@ def test_map_fixture_refuses_holdout_and_old_games():
     assert mod.map_fixture(f2, games, frozenset({"2025_20_KC_BUF"}))[1] == "before_2026_season"
     games2 = games.assign(kickoff_utc=pd.to_datetime(["2026-10-11T17:00Z", "2027-10-11T17:00Z"], utc=True))
     assert mod.map_fixture(f, games2, frozenset({"2025_20_KC_BUF"}))[1] == "holdout_game_refused"
+
+
+def test_usage_numbers_from_subscription_list_and_no_secrets_logged():
+    from nfl_market.integrations.sharp.oddspapi import numeric_fields
+
+    body = {"api_key": "k", "email": "e@x", "current_subscription_id": 7,
+            "subscriptions": [{"id": 3, "requestsUsed": 1, "requestLimit": 9},
+                              {"id": 7, "requestsUsed": 40, "requestLimit": 250}]}
+    assert _usage_numbers(body) == (40, 250)
+    assert all("api_key" not in k and "email" not in k for k in numeric_fields(body))
