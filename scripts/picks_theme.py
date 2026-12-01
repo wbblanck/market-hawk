@@ -182,13 +182,34 @@ def strip(kind: str, model: float | None, market: float, actual: float | None = 
     return "".join(parts)
 
 
-def ledger_svg(points: list[tuple[str, float, bool]]) -> str:
-    """Cumulative paper units after each settled bet. points: (label, pnl, won)."""
+LEDGER_TAP_CSS = """
+svg.curve .pt.on{stroke:var(--model);stroke-width:3}
+svg.curve .hit{fill:transparent;stroke:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+svg.curve .hit:focus{outline:none}
+svg.curve .hit:focus-visible+.pt{stroke:var(--model);stroke-width:3}
+.ptinfo{font-family:var(--mono);font-size:.82rem;color:var(--ink-2);margin:6px 0 0;min-height:2.6em}
+"""
+
+# Tap (phone) or hover (desktop) a dot to show that bet under the chart. Self-contained so
+# results-only refreshes, which replace just the Results section, carry it along.
+LEDGER_TAP_JS = """(function(){var s=document.currentScript,box=s.parentNode,info=box.querySelector('.ptinfo');
+var dots=box.querySelectorAll('svg.curve .pt');function show(h){var i=+h.getAttribute('data-i');
+dots.forEach(function(d,j){d.classList.toggle('on',j===i)});info.textContent=h.getAttribute('data-bet');}
+box.querySelectorAll('svg.curve .hit').forEach(function(h){['click','mouseenter','focus'].forEach(function(e){
+h.addEventListener(e,function(){show(h)})});h.addEventListener('keydown',function(e){
+if(e.key==='Enter'||e.key===' '){e.preventDefault();show(h)}})});})();"""
+
+
+def ledger_svg(points: list[tuple]) -> str:
+    """Cumulative paper units after each settled bet. points: (label, pnl, won[, detail]).
+
+    With a detail string (plain text, escaped here) each dot can be tapped or hovered to show
+    that bet under the chart."""
     if not points:
         return ""
     cum, run = [], 0.0
-    for _, pnl, _ in points:
-        run += pnl
+    for p in points:
+        run += p[1]
         cum.append(run)
     W, H, padl, padr, padt, padb = 320.0, 110.0, 8.0, 34.0, 12.0, 16.0
     ys = [0.0] + cum
@@ -201,15 +222,30 @@ def ledger_svg(points: list[tuple[str, float, bool]]) -> str:
     def Y(v: float) -> float:
         return padt + (H - padt - padb) * (1 - (v - lo) / (hi - lo))
 
+    tap = all(len(p) > 3 and p[3] for p in points)
+    # Hit circles are larger than the dots for fingers, but never wider than the gap between dots.
+    hit_r = min(11.0, max(5.0, (X(1) - X(0)) / 2)) if n > 1 else 11.0
+    dots = []
+    for i, p in enumerate(points):
+        cx, cy = X(i + 1), Y(cum[i])
+        if tap:
+            info = f"Bet {i + 1}: {p[3]} · running {cum[i]:+.2f}u"
+            dots.append(f'<circle class="hit" data-i="{i}" cx="{cx:.1f}" cy="{cy:.1f}" r="{hit_r:.1f}" tabindex="0" role="button" '
+                        f'aria-label="{html.escape(info)}" data-bet="{html.escape(info)}"><title>{html.escape(info)}</title></circle>')
+        dots.append(f'<circle class="pt{" w" if p[2] else ""}" cx="{cx:.1f}" cy="{cy:.1f}" r="4" pointer-events="none"/>')
     pts_ = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(ys))
     area = f"{X(0):.1f},{Y(0):.1f} " + pts_ + f" {X(n - 1):.1f},{Y(0):.1f}"
-    dots = "".join(f'<circle class="pt{" w" if points[i][2] else ""}" cx="{X(i + 1):.1f}" cy="{Y(cum[i]):.1f}" r="4"/>' for i in range(len(points)))
     end = cum[-1]
-    return (f'<svg class="curve" viewBox="0 0 {W:.0f} {H:.0f}" role="img" aria-label="Cumulative paper units after each bet, ending at {end:+.2f}">'
-            f'<line class="zl" x1="{padl}" x2="{W - padr + 6:.0f}" y1="{Y(0):.1f}" y2="{Y(0):.1f}"/>'
-            f'<polygon class="ar" points="{area}"/><polyline class="ln" points="{pts_}"/>{dots}'
-            f'<text x="{W - padr + 10:.0f}" y="{Y(end) + 3:.1f}">{end:+.1f}u</text>'
-            f'<text x="{padl}" y="{H - 2:.0f}">start</text><text x="{W - padr:.0f}" y="{H - 2:.0f}" text-anchor="end">bet {len(points)}</text></svg>')
+    svg = (f'<svg class="curve" viewBox="0 0 {W:.0f} {H:.0f}" role="{"group" if tap else "img"}" aria-label="Cumulative paper units after each bet, ending at {end:+.2f}">'
+           f'<line class="zl" x1="{padl}" x2="{W - padr + 6:.0f}" y1="{Y(0):.1f}" y2="{Y(0):.1f}"/>'
+           f'<polygon class="ar" points="{area}"/><polyline class="ln" points="{pts_}"/>{"".join(dots)}'
+           f'<text x="{W - padr + 10:.0f}" y="{Y(end) + 3:.1f}">{end:+.1f}u</text>'
+           f'<text x="{padl}" y="{H - 2:.0f}">start</text><text x="{W - padr:.0f}" y="{H - 2:.0f}" text-anchor="end">bet {len(points)}</text></svg>')
+    if not tap:
+        return svg
+    return (f'<div class="ledgerchart"><style>{LEDGER_TAP_CSS}</style>{svg}'
+            '<p class="ptinfo" aria-live="polite">Tap a dot to see that paper bet.</p>'
+            f'<script>{LEDGER_TAP_JS}</script></div>')
 
 
 def fmt_margin_spread(home: str, away: str, home_spread: float | None) -> str:

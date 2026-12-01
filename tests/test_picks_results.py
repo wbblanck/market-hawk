@@ -190,3 +190,12 @@ def test_early_total_uses_earliest_pick_and_scores_clv(tmp_path):
     assert pr.summary([row])["n_bets"] == 0  # kept out of the model's record
     h = pr.results_html([row], "Updated now.")
     assert "Early totals" in h and "+2.50 points" in h
+
+
+def test_ledger_dots_carry_bet_detail():
+    import picks_theme
+    out = picks_theme.ledger_svg([("A@B", 0.91, True, "A @ B · Over 43.5 at -110 · Won +0.91u"),
+                                  ("C@D", -1.0, False, "C @ D · C +3 at -110 · Lost -1.00u")])
+    assert out.count('class="hit"') == 2 and "<script>" in out
+    assert "Bet 2: C @ D" in out and "running -0.09u" in out
+    assert 'class="hit"' not in picks_theme.ledger_svg([("A@B", 0.91, True)])
