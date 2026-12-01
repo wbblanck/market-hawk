@@ -299,6 +299,15 @@ def early_totals_html(rows: list[dict]) -> str:
             f'{clv_txt} Stopped Nov 30: on 2026 Pinnacle lines the idea showed no edge (+0.01 points, 140 bets).</p>')
 
 
+def _bet_detail(r: dict, b: dict) -> str:
+    """One line for a dot on the Results chart: game, pick, price, outcome."""
+    ko = pd.Timestamp(r["kick"]).tz_convert("America/New_York").strftime("%a %b %-d")
+    h, a = r["home"], r["away"]
+    pick = pick_txt(b["market"], b["sel"], b.get("line"), h, a)
+    res = {"win": "Won", "loss": "Lost", "push": "Push"}[b["result"]]
+    return (f'{a} @ {h} ({ko}, final {final_span(r)}) · {pick} at {odds_txt(b["odds"])} · {res} {b["pnl"]:+.2f}u')
+
+
 def results_html(rows: list[dict], stamp: str) -> str:
     if not rows:
         return (f'{RESULTS_START}<section class="results"><h2>Results</h2>'
@@ -306,7 +315,7 @@ def results_html(rows: list[dict], stamp: str) -> str:
                 f'{RESULTS_END}')
     s = summary(rows)
     chron = sorted(rows, key=lambda r: r["kick"])
-    pts_ = [(f'{r["away"]}@{r["home"]}', b["pnl"], b["result"] == "win") for r in chron for b in r["graded_bets"]]
+    pts_ = [(f'{r["away"]}@{r["home"]}', b["pnl"], b["result"] == "win", _bet_detail(r, b)) for r in chron for b in r["graded_bets"]]
     sign = "+" if s["units"] >= 0 else "-"
     roi = f' ({s["units"] / s["staked"] * 100:+.0f}% of units staked)' if s["staked"] else ""
     acc = ""
