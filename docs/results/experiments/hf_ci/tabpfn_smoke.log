@@ -1,2 +1,21 @@
 as-of check {'rows_checked': 12, 'mismatches': 0}
 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+  2024 margin: n_train=2191 predict 186s
+  2024 total: n_train=2191 predict 185s
+season 2024 done: ridge n_train=2191, tabpfn seconds=1112
+production distribution (k1) failed: AttributeError("'DataFrame' object has no attribute 'season'")
+production distribution (t) failed: AttributeError("'DataFrame' object has no attribute 'season'")
+| target | TabPFN native | production (ridge_v3 + k1/t) | TabPFN 80% interval coverage | TabPFN Brier P(y > line) |
+|---|---|---|---|---|
+| margin | 3.9136 | - | 0.7649 | 0.1407 |
+| total | 3.9489 | - | 0.8175 | 0.2541 |
+
+## Pass rule (per target)
+
+| target | gain >= 0.05 and upper95 < 0 | -log pmf no worse than production | 97.5% upper bound (Holm) | verdict |
+|---|---|---|---|---|
+| margin | False | False | 0.037 | **fail** |
+| total | False | False | 0.094 | **fail** |
+
+Seconds in TabPFN per season: {"2024": 1112}
+

@@ -1,0 +1,71 @@
+{
+ "as_of": {
+  "rows_checked": 12,
+  "mismatches": 0
+ },
+ "tabpfn_version": "10.3.0",
+ "seconds_tabpfn": {
+  "2024": 1111.8188145160675
+ },
+ "mae": [
+  {
+   "target": "margin",
+   "mae_ridge_full_history": 10.084188694829937,
+   "n": 285,
+   "mae_ridge": 10.125534356571643,
+   "mae_tabpfn": 10.012113246487484,
+   "diff": -0.11342111008415799,
+   "upper95_one_sided": 0.021659648032738316,
+   "ci95": [
+    -0.2747188878086499,
+    0.03685721434300528
+   ]
+  },
+  {
+   "target": "total",
+   "mae_ridge_full_history": 9.916254092920767,
+   "n": 285,
+   "mae_ridge": 9.88924355982316,
+   "mae_tabpfn": 9.871286115755382,
+   "diff": -0.01795744406777933,
+   "upper95_one_sided": 0.07983256858006142,
+   "ci95": [
+    -0.13430557519215622,
+    0.09407391884556378
+   ]
+  }
+ ],
+ "secondary": [
+  {
+   "target": "margin",
+   "tabpfn_neglogpmf_2018_2024": 3.913645166241489,
+   "production_neglogpmf_2018_2024": null,
+   "tabpfn_cover80": 0.7649122807017544,
+   "tabpfn_brier_over_line": 0.14069035176245842
+  },
+  {
+   "target": "total",
+   "tabpfn_neglogpmf_2018_2024": 3.9489423277902342,
+   "production_neglogpmf_2018_2024": null,
+   "tabpfn_cover80": 0.8175438596491228,
+   "tabpfn_brier_over_line": 0.25407227175128394
+  }
+ ],
+ "holm_note": "per-target MAE bounds are one-sided 95%; the 97.5% bound (Holm over two targets) decides the verdict",
+ "verdict": [
+  {
+   "target": "margin",
+   "mae_rule": false,
+   "logpmf_rule": false,
+   "upper975": 0.03685721434300528,
+   "pass": false
+  },
+  {
+   "target": "total",
+   "mae_rule": false,
+   "logpmf_rule": false,
+   "upper975": 0.09407391884556378,
+   "pass": false
+  }
+ ]
+}
