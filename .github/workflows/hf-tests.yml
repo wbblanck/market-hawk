@@ -39,6 +39,7 @@ jobs:
         env:
           TABPFN_ALLOW_CPU_LARGE_DATASET: "true"
         run: |
+          set -o pipefail
           MODE=$(cat .github/hf-tests-mode)
           if [ "$MODE" = "smoke" ]; then ARGS="--seasons 2024-2024 --bootstrap 500 --out out_tabpfn_smoke.md"; else ARGS=""; fi
           python scripts/experiments/tabpfn_backtest.py $ARGS 2>&1 | tee tabpfn.log
@@ -94,6 +95,7 @@ jobs:
           du -sh ss; find ss -name '*.parquet' | head -3
       - name: Cross-check
         run: |
+          set -o pipefail
           python scripts/experiments/smartstake_check.py --ticks dec/ticks.jsonl.gz --smartstake ss \
             --out docs/results/experiments/smartstake_check.md --json docs/results/experiments/smartstake_check.json 2>&1 | tee smartstake.log
       - name: Commit results (aggregates only)

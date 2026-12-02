@@ -132,7 +132,8 @@ def compare_closes(tp: pd.DataFrame, ts: pd.DataFrame, games: pd.DataFrame) -> t
     out = {}
     for market in ("spread", "total"):
         x = d[d.market == market]
-        both = x.dropna(subset=["op_line"])
+        both = x.dropna(subset=["op_line"]).copy()
+        both["same_line"] = both["same_line"].astype(bool)
         gap = both.gap_pp.dropna()
         out[market] = {"shared_games": int(len(x)), "both_have_close": int(len(both)),
                        "same_line_pct": round(float(100 * both.same_line.mean()), 1) if len(both) else None,
