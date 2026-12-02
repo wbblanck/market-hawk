@@ -1,0 +1,72 @@
+name: SmartStake close check
+# Pre-registered test 20261202-smartstake-01 (docs/methodology/preregistration_hf_review.md). Needs huggingface.co (blocked
+# from the cloud sandbox) and the encrypted OddsPapi ticks, so it runs here. Aggregates only are committed.
+on:
+  push:
+    branches: [claude/project-thread-tkl3o7]
+    paths:
+      - .github/workflows/hf-smartstake.yml
+      - scripts/experiments/smartstake_check.py
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hf-smartstake-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smartstake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CAPTURE_PASSPHRASE: ${{ secrets.CAPTURE_PASSPHRASE }}
+    steps:
+      - name: Require the encryption passphrase
+        run: |
+          if [ -z "$CAPTURE_PASSPHRASE" ]; then echo "::error::CAPTURE_PASSPHRASE secret missing"; exit 1; fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e . huggingface_hub
+      - name: nflverse schedule and panels
+        run: |
+          python -c "from nfl_market.data.games import download_games; download_games(refresh=True)"
+          python -m nfl_market.data.nflverse_ext --last-season 2024
+          python -m nfl_market.data.nflverse_ext --last-season 2026 --refresh 2026
+      - name: Fetch the OddsPapi Pinnacle ticks (market-data branch) and decrypt
+        run: |
+          git fetch --depth 1 origin market-data
+          git show FETCH_HEAD:oddspapi/pinnacle_ticks_2026.jsonl.gz.enc > ticks.enc
+          mkdir -p dec
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in ticks.enc -out dec/ticks.jsonl.gz -pass env:CAPTURE_PASSPHRASE
+      - name: Download SmartStake/nfl-mainlines
+        run: |
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          p = snapshot_download(repo_id="SmartStake/nfl-mainlines", repo_type="dataset", local_dir="ss",
+                                allow_patterns=["*.parquet", "README.md"])
+          print(p)
+          PY
+          du -sh ss; find ss -name '*.parquet' | head -3
+      - name: Cross-check
+        run: |
+          set -o pipefail
+          python scripts/experiments/smartstake_check.py --ticks dec/ticks.jsonl.gz --smartstake ss \
+            --out docs/results/experiments/smartstake_check.md --json docs/results/experiments/smartstake_check.json 2>&1 | tee smartstake.log
+      - name: Commit results (aggregates only)
+        if: always()
+        run: |
+          rm -rf dec ss ticks.enc
+          mkdir -p docs/results/experiments/hf_ci
+          cp smartstake.log docs/results/experiments/hf_ci/smartstake.log || true
+          git config user.name "hf-tests"; git config user.email "hf-tests@users.noreply.github.com"
+          git add docs/results/experiments
+          git commit -m "hf-tests: smartstake results" || exit 0
+          for i in 1 2 3 4; do
+            git pull --rebase origin "${GITHUB_REF_NAME}" || true
+            git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep $((i*5))
+          done
+          exit 1

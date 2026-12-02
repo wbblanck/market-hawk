@@ -134,7 +134,7 @@ rebuilt. Nothing here is used to train or tune a strategy.
   fixed afterwards: the cover/over Brier score used the negated spread as its threshold; it now uses the nflverse
   `spread_line` (expected home margin) as in `recommendations_backtest.py`. The pass rule does not use that metric.
 * **2026-12-02, C (SmartStake).** The first run mapped all 120 games, but SmartStake's Pinnacle total rows produced no
-  usable close (0 of 120), so the total-line encoding is inspected with aggregate diagnostics and the parser adjusted
-  (a rule for side-B total lines). Spread closes were 91.6% identical on the first run. The script also now reports,
+  usable close (0 of 120), so the total-line encoding was inspected with aggregate diagnostics. Cause: SmartStake labels the market
+  `Total Points`, not `Total`, so no total rows were loaded; the loader now reads `Total Points`. Spread closes were 91.6% identical on the first run. The script also now reports,
   when the two main lines differ, whether each feed also offered the other's line. Pass thresholds are unchanged.
 

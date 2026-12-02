@@ -65,7 +65,7 @@ def load_smartstake(root: Path) -> pd.DataFrame:
     books = ",".join(f"'{b}'" for b in BOOKS)
     base = (f"SELECT matchKey, market, lower(book) AS book, side, line, ts, start_ms, home, away, eff, del, mx "
             f"FROM read_parquet({files!r}, hive_partitioning=true) "
-            f"WHERE market IN ('Spread','Total') AND lower(book) IN ({books})")
+            f"WHERE market IN ('Spread','Total Points') AND lower(book) IN ({books})")
     df = con.execute(base).df()
     # keep non-Pinnacle rows only for lines Pinnacle offered in the same game and market (drops most alternates)
     pin = df[df.book == "pinnacle"][["matchKey", "market", "line"]].drop_duplicates()
@@ -87,7 +87,7 @@ def b_line_sign(ss: pd.DataFrame) -> int:
 
 def total_diag(ss: pd.DataFrame) -> dict:
     """Aggregate diagnostics of how Pinnacle totals are encoded (no per-game values)."""
-    p = ss[(ss.book == "pinnacle") & (ss.market == "Total")]
+    p = ss[(ss.book == "pinnacle") & (ss.market == "Total Points")]
     out = {"rows": int(len(p)), "sides": {str(k): int(v) for k, v in p.side.value_counts().items()}}
     for side, g in p.groupby("side"):
         ln = g["line"]
