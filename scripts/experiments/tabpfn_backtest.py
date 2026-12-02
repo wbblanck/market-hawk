@@ -62,11 +62,12 @@ def as_of_check(m, games: pd.DataFrame, X_all: pd.DataFrame, n: int = 12) -> dic
     return {"rows_checked": n, "mismatches": int(bad)}
 
 
-def tabpfn_regressor():
+def tabpfn_regressor(n_estimators: int = 0):
     from tabpfn import TabPFNRegressor
     from tabpfn.constants import ModelVersion
 
-    return TabPFNRegressor.create_default_for_version(ModelVersion.V2, device="cpu", random_state=SEED)
+    kw = {"n_estimators": n_estimators} if n_estimators else {}
+    return TabPFNRegressor.create_default_for_version(ModelVersion.V2, device="cpu", random_state=SEED, **kw)
 
 
 def native_scores(reg, X_te: np.ndarray, y_te: np.ndarray, line: np.ndarray) -> dict:
@@ -87,6 +88,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seasons", default="2015-2024")
     ap.add_argument("--bootstrap", type=int, default=10_000)
+    ap.add_argument("--train-seasons", type=int, default=0, help="train on the most recent N seasons only (0 = all)")
+    ap.add_argument("--n-estimators", type=int, default=0, help="TabPFN ensemble size (0 = package default)")
     ap.add_argument("--out", default=str(OUT_MD))
     args = ap.parse_args()
     a, _, b = args.seasons.partition("-")
@@ -99,6 +102,7 @@ def main():
     assert not is_holdout(games["game_id"]).any()
     hist = games.loc[labelled(games)].sort_values(["kickoff_utc", "game_id"]).reset_index(drop=True)
     m = ridge_v3()
+    m_full = ridge_v3()
     first = int(hist["season"].min())
     rows = hist[hist["season"] > first]
     X_all = m._all_features(hist, rows)
@@ -113,7 +117,9 @@ def main():
     feats = list(m.features)
     out, nat, timing = [], [], {}
     for S in seasons:
-        tr = rows[rows["season"] < S]
+        tr = tr_all = rows[rows["season"] < S]
+        if args.train_seasons:
+            tr = tr[tr["season"] >= S - args.train_seasons]
         te = rows[rows["season"] == S]
         Xtr, Xte = X_all.loc[tr["game_id"], feats], X_all.loc[te["game_id"], feats]
         ytr = {t: ysr.loc[tr["game_id"], t].to_numpy(float) for t in TARGETS}
@@ -126,13 +132,22 @@ def main():
         out.append(prediction_frame(te, RIDGE, tr["label_available_at_utc"].max(), pred_margin=preds["margin"],
                                     pred_total=preds["total"], pred_margin_sd=inner["margin"][1],
                                     pred_total_sd=inner["total"][1]))
+        if args.train_seasons:  # secondary reference: the production-style ridge on all earlier history
+            Xa = X_all.loc[tr_all["game_id"], feats]
+            ya = {t: ysr.loc[tr_all["game_id"], t].to_numpy(float) for t in TARGETS}
+            inner_a = m_full._inner(Xa, ya, tr_all["season"].to_numpy(int), S - 1)
+            pa = {t: m_full._make(t, inner_a[t][0]).fit(Xa, ya[t]).predict(Xte) for t in TARGETS}
+            out.append(prediction_frame(te, "ridge_v3_full_history", tr_all["label_available_at_utc"].max(),
+                                        pred_margin=pa["margin"], pred_total=pa["total"]))
         tp, nsc = {}, {}
         t1 = time.time()
         for t in TARGETS:
-            reg = tabpfn_regressor()
+            reg = tabpfn_regressor(args.n_estimators)
+            tt = time.time()
             reg.fit(Xtr.to_numpy(float), ytr[t])
             Xn = Xte.to_numpy(float)
             tp[t] = reg.predict(Xn, output_type="mean")
+            print(f"  {S} {t}: n_train={len(Xtr)} predict {time.time() - tt:.0f}s", flush=True)
             yt = ysr.loc[te["game_id"], t].to_numpy(float)
             ln = lines.reindex(te["game_id"])["spread_line" if t == "margin" else "total_line"].to_numpy(float)
             try:
@@ -161,7 +176,7 @@ def main():
         loss = ((d[TABPFN] - y.loc[d.index]).abs() - (d[RIDGE] - y.loc[d.index]).abs()).dropna().to_numpy()
         rng = np.random.default_rng(SEED)
         up = float(np.quantile(loss[rng.integers(0, len(loss), size=(args.bootstrap, len(loss)))].mean(1), 0.95))
-        boots.append({"target": t, "n": bb["n_games"], "mae_ridge": mae[RIDGE], "mae_tabpfn": mae[TABPFN],
+        boots.append({"target": t, "mae_ridge_full_history": mae.get("ridge_v3_full_history"), "n": bb["n_games"], "mae_ridge": mae[RIDGE], "mae_tabpfn": mae[TABPFN],
                       "diff": bb["diff"], "upper95_one_sided": up, "ci95": [bb["lo"], bb["hi"]]})
     res["mae"] = boots
 
@@ -216,15 +231,16 @@ def main():
          "[preregistration_hf_review.md](../../methodology/preregistration_hf_review.md) (section B). Generated "
          f"{pd.Timestamp.now(tz='UTC'):%Y-%m-%d %H:%M} UTC by `scripts/experiments/tabpfn_backtest.py` in GitHub "
          f"Actions. `tabpfn=={res['tabpfn_version']}`, v2 weights, CPU, seed {SEED}. Test seasons {seasons[0]}-{seasons[-1]}, "
-         f"one fit per season, T = kickoff - 24h, ridge_v3 features, no line feature. 2025 not read. "
+         f"one fit per season (training window: {args.train_seasons or 'all earlier'} seasons, n_estimators {args.n_estimators or 'default'}), T = kickoff - 24h, ridge_v3 features, no line feature. 2025 not read. "
          f"Runtime {time.time() - t0:.0f}s.", "",
          f"As-of feature check: {asof['mismatches']} mismatches in {asof['rows_checked']} sampled rows.", "",
          "## MAE (paired bootstrap on games; negative difference = TabPFN better)", "",
-         "| target | games | ridge_v3 (annual) | TabPFN v2 | difference | 95% CI | one-sided 95% upper |",
-         "|---|---|---|---|---|---|---|"]
+         "| target | games | ridge_v3 (window control) | TabPFN v2 | difference | 95% CI | one-sided 95% upper | ridge_v3 all history (reference) |",
+         "|---|---|---|---|---|---|---|---|"]
     for r in boots:
         L.append(f"| {r['target']} | {r['n']} | {r['mae_ridge']:.3f} | {r['mae_tabpfn']:.3f} | {r['diff']:.3f} | "
-                 f"[{r['ci95'][0]:.3f}, {r['ci95'][1]:.3f}] | {r['upper95_one_sided']:.3f} |")
+                 f"[{r['ci95'][0]:.3f}, {r['ci95'][1]:.3f}] | {r['upper95_one_sided']:.3f} | "
+                 f"{'-' if r['mae_ridge_full_history'] is None else format(r['mae_ridge_full_history'], '.3f')} |")
     L += ["", "## Distribution quality, 2018-2024 (mean -log pmf of the integer outcome, lower is better)", "",
           "| target | TabPFN native | production (ridge_v3 + k1/t) | TabPFN 80% interval coverage | TabPFN Brier P(y > line) |",
           "|---|---|---|---|---|"]

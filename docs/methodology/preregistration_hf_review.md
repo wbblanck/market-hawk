@@ -122,4 +122,10 @@ rebuilt. Nothing here is used to train or tune a strategy.
 
 ## Deviations
 
-(none yet)
+* **2026-12-02, B (TabPFN), made before any TabPFN result was seen.** The first CI smoke run (one season, training on
+  all ~6,900 earlier rows, two targets, default ensemble) had not finished after 65 minutes on a CPU runner, so the
+  full ten-season run is infeasible as written. Both TabPFN and the ridge control now train on the **most recent 8
+  seasons** before each test season (about 2,200 rows) and TabPFN uses `n_estimators=4`; everything else is
+  unchanged. The ridge control is therefore not the production ridge (which trains on all history); a full-history
+  ridge is also reported as a secondary reference. The pass rule is unchanged and is applied to the 8-season ridge
+  control.

@@ -41,7 +41,7 @@ jobs:
         run: |
           set -o pipefail
           MODE=$(cat .github/hf-tests-mode)
-          if [ "$MODE" = "smoke" ]; then ARGS="--seasons 2024-2024 --bootstrap 500 --out out_tabpfn_smoke.md"; else ARGS=""; fi
+          if [ "$MODE" = "smoke" ]; then ARGS="--seasons 2024-2024 --bootstrap 500 --train-seasons 8 --n-estimators 4 --out out_tabpfn_smoke.md"; else ARGS="--train-seasons 8 --n-estimators 4"; fi
           python scripts/experiments/tabpfn_backtest.py $ARGS 2>&1 | tee tabpfn.log
       - name: Commit results
         if: always()
