@@ -129,3 +129,12 @@ rebuilt. Nothing here is used to train or tune a strategy.
   unchanged. The ridge control is therefore not the production ridge (which trains on all history); a full-history
   ridge is also reported as a secondary reference. The pass rule is unchanged and is applied to the 8-season ridge
   control.
+* **2026-12-02, B (TabPFN), second note.** The smoke run scored test season 2024 only (285 games) and its numbers were
+  seen before the full run was started. No design choice was changed because of them. One secondary-metric bug was
+  fixed afterwards: the cover/over Brier score used the negated spread as its threshold; it now uses the nflverse
+  `spread_line` (expected home margin) as in `recommendations_backtest.py`. The pass rule does not use that metric.
+* **2026-12-02, C (SmartStake).** The first run mapped all 120 games, but SmartStake's Pinnacle total rows produced no
+  usable close (0 of 120), so the total-line encoding is inspected with aggregate diagnostics and the parser adjusted
+  (a rule for side-B total lines). Spread closes were 91.6% identical on the first run. The script also now reports,
+  when the two main lines differ, whether each feed also offered the other's line. Pass thresholds are unchanged.
+

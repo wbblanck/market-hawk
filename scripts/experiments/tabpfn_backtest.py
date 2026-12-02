@@ -151,7 +151,7 @@ def main():
             yt = ysr.loc[te["game_id"], t].to_numpy(float)
             ln = lines.reindex(te["game_id"])["spread_line" if t == "margin" else "total_line"].to_numpy(float)
             try:
-                nsc[t] = native_scores(reg, Xn, yt, np.where(t == "margin", -ln, ln).astype(float))
+                nsc[t] = native_scores(reg, Xn, yt, ln.astype(float))
             except Exception as exc:  # noqa: BLE001 -- secondary metrics only
                 print(f"native scores failed ({t}): {exc!r}", flush=True)
         timing[S] = time.time() - t1
@@ -200,7 +200,7 @@ def main():
             dd = natdf[natdf.target == t].set_index("game_id")
             ln = lines.reindex(dd.index)["spread_line" if t == "margin" else "total_line"]
             yy = g.loc[dd.index, t]
-            line_ref = -ln if t == "margin" else ln
+            line_ref = ln  # nflverse spread_line is the expected home margin, so home covers when margin > line
             ok = (yy != line_ref) & ln.notna()
             sec[-1]["tabpfn_brier_over_line"] = float(np.mean((dd.p_gt_line[ok] - (yy[ok] > line_ref[ok])) ** 2))
     res["secondary"] = sec

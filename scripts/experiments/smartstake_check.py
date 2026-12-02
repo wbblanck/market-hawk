@@ -42,6 +42,7 @@ NICK = {"cardinals": "ARI", "falcons": "ATL", "ravens": "BAL", "bills": "BUF", "
         "titans": "TEN", "commanders": "WAS"}
 BOOKS = ("pinnacle", "bookmaker", "draftkings", "fanduel")
 PASS_LINE, PASS_GAP_PP = 0.95, 0.5
+TOTAL_B_RULE = "same"
 MOVE_PP, GRID_MIN, GRID_HOURS = 1.5, 5, 6
 
 
@@ -84,6 +85,24 @@ def b_line_sign(ss: pd.DataFrame) -> int:
     return 1 if same >= neg else -1
 
 
+def total_diag(ss: pd.DataFrame) -> dict:
+    """Aggregate diagnostics of how Pinnacle totals are encoded (no per-game values)."""
+    p = ss[(ss.book == "pinnacle") & (ss.market == "Total")]
+    out = {"rows": int(len(p)), "sides": {str(k): int(v) for k, v in p.side.value_counts().items()}}
+    for side, g in p.groupby("side"):
+        ln = g["line"]
+        out[f"line_{side}"] = {"nan": int(ln.isna().sum()), "zero": int((ln == 0).sum()), "neg": int((ln < 0).sum()),
+                               "min": float(ln.min()), "max": float(ln.max()),
+                               "half_integer_share": round(float(((ln * 2) % 2 == 1).mean()), 3)}
+    a = p[p.side == "A"].groupby("matchKey")["line"].apply(set)
+    b = p[p.side != "A"].groupby("matchKey")["line"].apply(set)
+    keys = a.index.intersection(b.index)
+    out["matchkeys_with_both_sides"] = int(len(keys))
+    out["shared_line_values"] = int(sum(len(a[k] & b[k]) for k in keys))
+    out["shared_line_values_if_B_negated"] = int(sum(len(a[k] & {-x for x in b[k]}) for k in keys))
+    return out
+
+
 def to_ticks(ss: pd.DataFrame, gmap: dict, sign_b: int) -> pd.DataFrame:
     d = ss[ss.matchKey.isin(gmap)].copy()
     d["game_id"] = d.matchKey.map(gmap)
@@ -92,6 +111,20 @@ def to_ticks(ss: pd.DataFrame, gmap: dict, sign_b: int) -> pd.DataFrame:
     d["selection"] = np.select([sp & d.side.eq("A"), sp & d.side.eq("B"), ~sp & d.side.eq("A")],
                                ["home", "away", "over"], default="under")
     d.loc[sp & d.side.eq("B"), "line"] = d.loc[sp & d.side.eq("B"), "line"] * (1 if sign_b == 1 else -1)
+    tot_b = ~sp & d.side.ne("A")
+    if TOTAL_B_RULE == "negate":
+        d.loc[tot_b, "line"] = -d.loc[tot_b, "line"]
+    elif TOTAL_B_RULE == "ffill_from_A":
+        # side B carries no usable line: take the latest side-A line at or before its timestamp
+        d = d.sort_values("ts", kind="stable")
+        for (mk, bk), g in d[~sp].groupby(["matchKey", "book"]):
+            a_line = g[g.side == "A"].set_index("ts")["line"]
+            if a_line.empty:
+                continue
+            ix = g[g.side != "A"].index
+            pos = np.searchsorted(a_line.index.to_numpy(), g.loc[ix, "ts"].to_numpy(), side="right") - 1
+            d.loc[ix, "line"] = np.where(pos >= 0, a_line.to_numpy()[np.clip(pos, 0, None)], np.nan)
+        d = d[d["line"].notna()]
     d["created_at_utc"] = pd.to_datetime(d["ts"], unit="ms", utc=True)
     d["active"] = d["eff"].notna() & ~d["del"].fillna(False).astype(bool)
     d["price"] = d["eff"].where(d["active"], 2.0).astype(float)
@@ -127,6 +160,12 @@ def compare_closes(tp: pd.DataFrame, ts: pd.DataFrame, games: pd.DataFrame) -> t
                 r.update(op_line=ca.board.line, ss_line=cs.board.line, same_line=bool(ca.board.line == cs.board.line),
                          line_diff=abs(ca.board.line - cs.board.line),
                          gap_pp=100 * abs(ca.board.fair_a - cs.board.fair_a) if ca.board.line == cs.board.line else np.nan)
+                if ca.board.line != cs.board.line:
+                    ba, bs = board_at(a, market, ca.cutoff_utc), board_at(s, market, cs.cutoff_utc)
+                    r["op_line_offered_in_ss"] = bool((bs["line"] == ca.board.line).any()) if len(bs) else False
+                    r["ss_line_offered_in_op"] = bool((ba["line"] == cs.board.line).any()) if len(ba) else False
+                    r["balance_gap_op_pp"] = 100 * abs(ca.board.fair_a - 0.5)
+                    r["balance_gap_ss_pp"] = 100 * abs(cs.board.fair_a - 0.5)
             rows.append(r)
     d = pd.DataFrame(rows)
     out = {}
@@ -141,6 +180,13 @@ def compare_closes(tp: pd.DataFrame, ts: pd.DataFrame, games: pd.DataFrame) -> t
                        "p95_gap_pp": round(float(gap.quantile(0.95)), 3) if len(gap) else None,
                        "median_line_diff_when_different": round(float(both[~both.same_line].line_diff.median()), 2)
                        if (~both.same_line).any() else None,
+                       "when_lines_differ": ({
+                           "games": int((~both.same_line).sum()),
+                           "oddspapi_line_also_offered_by_smartstake": int(both.get("op_line_offered_in_ss", pd.Series(dtype=bool)).fillna(False).sum()),
+                           "smartstake_line_also_offered_by_oddspapi": int(both.get("ss_line_offered_in_op", pd.Series(dtype=bool)).fillna(False).sum()),
+                           "median_oddspapi_distance_from_even_pp": round(float(both["balance_gap_op_pp"].median()), 2),
+                           "median_smartstake_distance_from_even_pp": round(float(both["balance_gap_ss_pp"].median()), 2)}
+                           if (~both.same_line).any() else None),
                        "op_missing_close": int(x.op_missing.notna().sum()), "ss_missing_close": int(x.ss_missing.notna().sum())}
         out[market]["pass"] = bool(len(both) >= 30 and out[market]["same_line_pct"] >= 100 * PASS_LINE
                                    and out[market]["median_gap_pp"] is not None
@@ -254,12 +300,18 @@ def main(argv=None) -> int:
 
     ss = load_smartstake(Path(a.smartstake))
     sign_b = b_line_sign(ss)
+    global TOTAL_B_RULE
+    diag = total_diag(ss)
+    print("total diag", json.dumps(diag), flush=True)
+    if diag["shared_line_values"] == 0:
+        TOTAL_B_RULE = "negate" if diag["shared_line_values_if_B_negated"] > 0 else "ffill_from_A"
     gmap, minfo = map_games(ss, games)
     ts = to_ticks(ss, gmap, sign_b)
     print("mapping", minfo, "b_line_sign", sign_b, flush=True)
 
     detail, closes = compare_closes(tp, ts, games)
-    summary = {"mapping": minfo, "side_b_line_sign": sign_b, "closes": closes}
+    summary = {"mapping": minfo, "side_b_line_sign": sign_b, "total_b_rule": TOTAL_B_RULE, "total_encoding": diag,
+               "closes": closes}
     summary["clv"] = clv_both(games, tp, ts, flag)
     if not a.skip_lead_lag:
         summary["lead_lag"] = lead_lag(ts, games)
@@ -269,14 +321,15 @@ def main(argv=None) -> int:
          "[preregistration_hf_review.md](../../methodology/preregistration_hf_review.md) (section C). Generated "
          f"{pd.Timestamp.now(tz='UTC'):%Y-%m-%d %H:%M} UTC by `scripts/experiments/smartstake_check.py` in GitHub "
          "Actions. Aggregates only: no single game's line, price or limit is published (vendor terms).", "",
-         f"Game mapping: {json.dumps(minfo)}; side-B spread line convention sign {sign_b:+d}.", "",
+         f"Game mapping: {json.dumps(minfo)}; side-B spread line convention sign {sign_b:+d}; total side-B rule `{TOTAL_B_RULE}`. "
+         f"Pinnacle total encoding (aggregates): {json.dumps(diag)}", "",
          "## Step 1: Pinnacle close agreement (kickoff - 15 min, locked main-line rule)", "",
          "| market | shared games | both have a close | same line % | median gap pp | p95 gap pp | pass (>=95% same line, median gap < 0.5 pp) |",
          "|---|---|---|---|---|---|---|"]
     for m, c in closes.items():
         L.append(f"| {m} | {c['shared_games']} | {c['both_have_close']} | {c['same_line_pct']} | {c['median_gap_pp']} | "
                  f"{c['p95_gap_pp']} | **{'pass' if c['pass'] else 'fail'}** |")
-    L += ["", f"Closes missing: {json.dumps({m: {'oddspapi': c['op_missing_close'], 'smartstake': c['ss_missing_close']} for m, c in closes.items()})}. "
+    L += ["", f"When the two main lines differ: {json.dumps({m: c['when_lines_differ'] for m, c in closes.items()})}. Closes missing: {json.dumps({m: {'oddspapi': c['op_missing_close'], 'smartstake': c['ss_missing_close']} for m, c in closes.items()})}. "
           f"Median line difference when lines differ: {json.dumps({m: c['median_line_diff_when_different'] for m, c in closes.items()})}.", "",
           "## Step 2: ridge_v2_open line CLV against each feed's close", "", "```", json.dumps(summary["clv"], indent=1), "```", ""]
     if "lead_lag" in summary:
