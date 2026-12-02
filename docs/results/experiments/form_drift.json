@@ -1,0 +1,640 @@
+[
+ {
+  "family": "epa_play_off",
+  "label": "EPA per play (offence)",
+  "kind": "persistent",
+  "side": "off",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.06160712261662597,
+  "q": 0.012832547602213673,
+  "sigma": 0.1491632561345145,
+  "gain": 0.08240917383129052,
+  "half_life_games": 8.059503173539893,
+  "effective_window_games": 23.269142706058847,
+  "lr_stat": 14.238455911364326,
+  "lr_p": 8.052281342011313e-05,
+  "q_over_sigma": 0.08603021906843707,
+  "tau_over_sigma": 0.41301808644529087,
+  "split_half_r": 0.6261205754620107,
+  "split_half_sb": 0.7700789042462222,
+  "season_to_season_r": 0.4043461497475548,
+  "q_over_sigma_ci": [
+   0.05906669535832128,
+   0.10924467537822102
+  ],
+  "half_life_ci": [
+   6.3483915426445945,
+   11.736881409358034
+  ]
+ },
+ {
+  "family": "epa_play_def",
+  "label": "EPA per play (defence)",
+  "kind": "persistent",
+  "side": "def",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.04241258930896993,
+  "q": 0.005567073926811656,
+  "sigma": 0.15016824685669894,
+  "gain": 0.036391436846809615,
+  "half_life_games": 18.69827099624619,
+  "effective_window_games": 53.95798389107401,
+  "lr_stat": 0.8298022601220509,
+  "lr_p": 0.18116485688935813,
+  "q_over_sigma": 0.037072244254966545,
+  "tau_over_sigma": 0.2824338047273269,
+  "split_half_r": 0.4119745641135404,
+  "split_half_sb": 0.583543888939932,
+  "season_to_season_r": 0.2895485378549419,
+  "q_over_sigma_ci": [
+   1.7424285420076043e-08,
+   0.0669934053233683
+  ],
+  "half_life_ci": [
+   10.348447883189175,
+   40420338.05913578
+  ]
+ },
+ {
+  "family": "pass_epa_off",
+  "label": "Pass EPA per dropback (offence)",
+  "kind": "persistent",
+  "side": "off",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.08113997375449947,
+  "q": 0.01665202168416045,
+  "sigma": 0.22649354432256272,
+  "gain": 0.07086794847007481,
+  "half_life_games": 9.43000852926086,
+  "effective_window_games": 27.22150271281712,
+  "lr_stat": 8.733092336695094,
+  "lr_p": 0.0015624303839051718,
+  "q_over_sigma": 0.07352095501867961,
+  "tau_over_sigma": 0.35824409034344606,
+  "split_half_r": 0.5751243750829282,
+  "split_half_sb": 0.7302589994553905,
+  "season_to_season_r": 0.41863542955716126,
+  "q_over_sigma_ci": [
+   0.03723725159400306,
+   0.09845797323024828
+  ],
+  "half_life_ci": [
+   7.042880156818533,
+   18.636757901557562
+  ]
+ },
+ {
+  "family": "pass_epa_def",
+  "label": "Pass EPA per dropback (defence)",
+  "kind": "persistent",
+  "side": "def",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.0529165326159148,
+  "q": 0.009454692718715267,
+  "sigma": 0.22730420297139764,
+  "gain": 0.040738814653337556,
+  "half_life_games": 16.665441036318892,
+  "effective_window_games": 48.093230056367105,
+  "lr_stat": 1.4846289652278415,
+  "lr_p": 0.11152583991030034,
+  "q_over_sigma": 0.04159488735852798,
+  "tau_over_sigma": 0.23280050225280455,
+  "split_half_r": 0.3438579537625938,
+  "split_half_sb": 0.5117474697379212,
+  "season_to_season_r": 0.3031818387738753,
+  "q_over_sigma_ci": [
+   8.111760876479546e-09,
+   0.07104291747848725
+  ],
+  "half_life_ci": [
+   9.758926372129785,
+   85466142.8853951
+  ]
+ },
+ {
+  "family": "rush_epa_off",
+  "label": "Rush EPA per carry (offence)",
+  "kind": "persistent",
+  "side": "off",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.043186839981562225,
+  "q": 0.011530083490334091,
+  "sigma": 0.17207418761593074,
+  "gain": 0.06479913003719658,
+  "half_life_games": 10.346416336002513,
+  "effective_window_games": 29.864611899140346,
+  "lr_stat": 7.645954924142643,
+  "lr_p": 0.002844988370833953,
+  "q_over_sigma": 0.06700646767584464,
+  "tau_over_sigma": 0.2509780262798925,
+  "split_half_r": 0.3550178702493013,
+  "split_half_sb": 0.5240047058331176,
+  "season_to_season_r": 0.28183669561309316,
+  "q_over_sigma_ci": [
+   0.03287910412875897,
+   0.09026354820653215
+  ],
+  "half_life_ci": [
+   7.681756954882197,
+   21.093763683831646
+  ]
+ },
+ {
+  "family": "rush_epa_def",
+  "label": "Rush EPA per carry (defence)",
+  "kind": "persistent",
+  "side": "def",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.03538713517027123,
+  "q": 0.011176099155791834,
+  "sigma": 0.17197897386292177,
+  "gain": 0.06290801820998834,
+  "half_life_games": 10.668097048470399,
+  "effective_window_games": 30.79244962580058,
+  "lr_stat": 8.477391722215543,
+  "lr_p": 0.00179793650166793,
+  "q_over_sigma": 0.0649852647957994,
+  "tau_over_sigma": 0.20576431162147202,
+  "split_half_r": 0.31063593474461637,
+  "split_half_sb": 0.4740232226352702,
+  "season_to_season_r": 0.2581551327988135,
+  "q_over_sigma_ci": [
+   0.03237376399989117,
+   0.08747372314641826
+  ],
+  "half_life_ci": [
+   7.927159699794899,
+   21.44958235061204
+  ]
+ },
+ {
+  "family": "success_off",
+  "label": "Success rate (offence)",
+  "kind": "persistent",
+  "side": "off",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.029309279949725008,
+  "q": 0.005689636997519457,
+  "sigma": 0.06513308409129195,
+  "gain": 0.08362194346087216,
+  "half_life_games": 7.937441379300397,
+  "effective_window_games": 22.917167160026924,
+  "lr_stat": 14.782843628468981,
+  "lr_p": 6.031399360484203e-05,
+  "q_over_sigma": 0.08735402410155702,
+  "tau_over_sigma": 0.4499906669342493,
+  "split_half_r": 0.6364649180177073,
+  "split_half_sb": 0.7778534217386999,
+  "season_to_season_r": 0.42431317232147775,
+  "q_over_sigma_ci": [
+   0.0625373597182609,
+   0.11079211955933277
+  ],
+  "half_life_ci": [
+   6.259734145205989,
+   11.08564118441308
+  ]
+ },
+ {
+  "family": "success_def",
+  "label": "Success rate (defence)",
+  "kind": "persistent",
+  "side": "def",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.020845115158942173,
+  "q": 0.003374872616295186,
+  "sigma": 0.06551119847288857,
+  "gain": 0.05020610470981878,
+  "half_life_games": 13.45648503063939,
+  "effective_window_games": 38.835793108419765,
+  "lr_stat": 2.6859736866645108,
+  "lr_p": 0.050617664206327795,
+  "q_over_sigma": 0.051515965132157636,
+  "tau_over_sigma": 0.3181916320393498,
+  "split_half_r": 0.4733289729483354,
+  "split_half_sb": 0.6425299191682067,
+  "season_to_season_r": 0.29176823096927584,
+  "q_over_sigma_ci": [
+   1.7434387103624663e-07,
+   0.07791228958551434
+  ],
+  "half_life_ci": [
+   8.89942495575082,
+   4080388.3048748034
+  ]
+ },
+ {
+  "family": "ng_epa_off",
+  "label": "EPA per play, garbage time removed (offence)",
+  "kind": "persistent",
+  "side": "off",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.06625144545189217,
+  "q": 0.007765907737267038,
+  "sigma": 0.1761212789028087,
+  "gain": 0.04313266193174216,
+  "half_life_games": 15.721002677555227,
+  "effective_window_games": 45.368573383321866,
+  "lr_stat": 1.216549399036012,
+  "lr_p": 0.13501944917443864,
+  "q_over_sigma": 0.044094091217408204,
+  "tau_over_sigma": 0.37616945473381763,
+  "split_half_r": 0.5760476322932803,
+  "split_half_sb": 0.7310028205874503,
+  "season_to_season_r": 0.3967125918704602,
+  "q_over_sigma_ci": [
+   2.4051416219181235e-08,
+   0.07478334720061881
+  ],
+  "half_life_ci": [
+   9.270896020329088,
+   28939308.690560717
+  ]
+ },
+ {
+  "family": "ng_epa_def",
+  "label": "EPA per play, garbage time removed (defence)",
+  "kind": "persistent",
+  "side": "def",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.04073871600898812,
+  "q": 6.279563299171805e-09,
+  "sigma": 0.17625600950334527,
+  "gain": 3.562751253136711e-08,
+  "half_life_games": 19455390.50179449,
+  "effective_window_games": 56136390.734875225,
+  "lr_stat": -4.547473508864641e-13,
+  "lr_p": 0.5,
+  "q_over_sigma": 3.562751316602695e-08,
+  "tau_over_sigma": 0.23113377026849635,
+  "split_half_r": 0.35055159558524807,
+  "split_half_sb": 0.5191235888079345,
+  "season_to_season_r": 0.2979806084146814,
+  "q_over_sigma_ci": [
+   1.9060141066162262e-09,
+   3.73969378256022e-08
+  ],
+  "half_life_ci": [
+   18550598.28018941,
+   363729434.81558025
+  ]
+ },
+ {
+  "family": "explosive_off",
+  "label": "Explosive-play rate (offence)",
+  "kind": "persistent",
+  "side": "off",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.010383072764450088,
+  "q": 0.00223749211548956,
+  "sigma": 0.03661820420822364,
+  "gain": 0.05926497800245177,
+  "half_life_games": 11.345627704295707,
+  "effective_window_games": 32.74674331132395,
+  "lr_stat": 5.193341605543537,
+  "lr_p": 0.01133678963630651,
+  "q_over_sigma": 0.061103272644568093,
+  "tau_over_sigma": 0.28354948007303643,
+  "split_half_r": 0.4658978742184394,
+  "split_half_sb": 0.6356484751256473,
+  "season_to_season_r": 0.23968694229379522,
+  "q_over_sigma_ci": [
+   9.528308405592664e-08,
+   0.08952032889919669
+  ],
+  "half_life_ci": [
+   7.745776813143886,
+   7308062.141236457
+  ]
+ },
+ {
+  "family": "explosive_def",
+  "label": "Explosive-play rate (defence)",
+  "kind": "persistent",
+  "side": "def",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.00797137101144384,
+  "q": 0.0017137175992501762,
+  "sigma": 0.03665650124185114,
+  "gain": 0.045670669921598954,
+  "half_life_games": 14.827801279929686,
+  "effective_window_games": 42.79178154017275,
+  "lr_stat": 2.257472822413547,
+  "lr_p": 0.06648544934398734,
+  "q_over_sigma": 0.046750713821361804,
+  "tau_over_sigma": 0.21746131631195714,
+  "split_half_r": 0.29859108903828246,
+  "split_half_sb": 0.4598693022903994,
+  "season_to_season_r": 0.2921416208322061,
+  "q_over_sigma_ci": [
+   5.6657838485309206e-08,
+   0.07280272968290659
+  ],
+  "half_life_ci": [
+   9.522999723930575,
+   12251310.52129841
+  ]
+ },
+ {
+  "family": "sack_off",
+  "label": "Sack rate per dropback (offence)",
+  "kind": "mixed",
+  "side": "off",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.012119010752167562,
+  "q": 0.0028140826027683668,
+  "sigma": 0.040178002398566025,
+  "gain": 0.06763048975854326,
+  "half_life_games": 9.898415751307338,
+  "effective_window_games": 28.57246069251413,
+  "lr_stat": 8.419875401970785,
+  "lr_p": 0.0018557061329530875,
+  "q_over_sigma": 0.07004038117307701,
+  "tau_over_sigma": 0.3016329839384971,
+  "split_half_r": 0.4693040110729656,
+  "split_half_sb": 0.6388113113912407,
+  "season_to_season_r": 0.3621482043430285,
+  "q_over_sigma_ci": [
+   0.03823544905390813,
+   0.09190029060029298
+  ],
+  "half_life_ci": [
+   7.545042054605294,
+   18.148504601867728
+  ]
+ },
+ {
+  "family": "sack_def",
+  "label": "Sack rate per dropback (defence)",
+  "kind": "mixed",
+  "side": "def",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.005887279231262754,
+  "q": 0.000976945753601688,
+  "sigma": 0.040404726713799015,
+  "gain": 0.023888451640436185,
+  "half_life_games": 28.668024288045217,
+  "effective_window_games": 82.72246264025681,
+  "lr_stat": 0.2229715968896926,
+  "lr_p": 0.3183924895967216,
+  "q_over_sigma": 0.024178996693177524,
+  "tau_over_sigma": 0.1457076859587354,
+  "split_half_r": 0.14867500726985677,
+  "split_half_sb": 0.25886348415157734,
+  "season_to_season_r": 0.18178058313381973,
+  "q_over_sigma_ci": [
+   2.7999837947260487e-08,
+   0.05810105149758627
+  ],
+  "half_life_ci": [
+   11.932137032900233,
+   24755555.89303046
+  ]
+ },
+ {
+  "family": "turnover_off",
+  "label": "Turnovers per play (offence)",
+  "kind": "luck",
+  "side": "off",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.0028614282426151156,
+  "q": 0.000835995105224867,
+  "sigma": 0.018309743446568487,
+  "gain": 0.044628030685124324,
+  "half_life_games": 15.182444496703585,
+  "effective_window_games": 43.81488358989257,
+  "lr_stat": 2.3777284285242786,
+  "lr_p": 0.0615381982494178,
+  "q_over_sigma": 0.04565848274523719,
+  "tau_over_sigma": 0.15627899161806055,
+  "split_half_r": 0.22005953671941733,
+  "split_half_sb": 0.3607357347677131,
+  "season_to_season_r": 0.2041305008184827,
+  "q_over_sigma_ci": [
+   8.130638446710285e-08,
+   0.07161382219747657
+  ],
+  "half_life_ci": [
+   9.68105899706574,
+   8535593.003015023
+  ]
+ },
+ {
+  "family": "turnover_def",
+  "label": "Turnovers per play (defence)",
+  "kind": "luck",
+  "side": "def",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.003122075996310571,
+  "q": 1.3798626443440792e-09,
+  "sigma": 0.018355823610670258,
+  "gain": 7.517301439297693e-08,
+  "half_life_games": 9220691.232436748,
+  "effective_window_games": 26605291.020680904,
+  "lr_stat": -2.1827872842550278e-11,
+  "lr_p": 0.5,
+  "q_over_sigma": 7.517301721846813e-08,
+  "tau_over_sigma": 0.17008640214300738,
+  "split_half_r": 0.23583395540064647,
+  "split_half_sb": 0.3816596143357967,
+  "season_to_season_r": 0.15218357525636983,
+  "q_over_sigma_ci": [
+   3.519946847598099e-09,
+   6.371663522606495e-08
+  ],
+  "half_life_ci": [
+   10878622.234336939,
+   196955798.02626157
+  ]
+ },
+ {
+  "family": "points_off",
+  "label": "Offensive points per game (offence)",
+  "kind": "reference",
+  "side": "off",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 3.3911894726218152,
+  "q": 0.6905145986310495,
+  "sigma": 8.863308754334161,
+  "gain": 0.0749314181429247,
+  "half_life_games": 8.899349133473704,
+  "effective_window_games": 25.691073645305718,
+  "lr_stat": 10.467469376751978,
+  "lr_p": 0.0006074751719245964,
+  "q_over_sigma": 0.07790709065543808,
+  "tau_over_sigma": 0.38260987703531396,
+  "split_half_r": 0.6002817626860549,
+  "split_half_sb": 0.7502200883405541,
+  "season_to_season_r": 0.4001446341591638,
+  "q_over_sigma_ci": [
+   0.04633916150987541,
+   0.1020827051992533
+  ],
+  "half_life_ci": [
+   6.793001070259041,
+   14.960265603931965
+  ]
+ },
+ {
+  "family": "points_def",
+  "label": "Offensive points per game (defence)",
+  "kind": "reference",
+  "side": "def",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 2.0102651646080507,
+  "q": 0.4767619507747326,
+  "sigma": 8.892503115830712,
+  "gain": 0.05219595417738283,
+  "half_life_games": 12.930040946938709,
+  "effective_window_games": 37.31714606084594,
+  "lr_stat": 3.8763147396821296,
+  "lr_p": 0.024485970049788107,
+  "q_over_sigma": 0.05361392001381322,
+  "tau_over_sigma": 0.22606291371765885,
+  "split_half_r": 0.3454291453825841,
+  "split_half_sb": 0.5134854504498763,
+  "season_to_season_r": 0.32134338104027904,
+  "q_over_sigma_ci": [
+   3.5650850638252986e-07,
+   0.07458906798108828
+  ],
+  "half_life_ci": [
+   9.29526593038994,
+   1994416.9023201142
+  ]
+ },
+ {
+  "family": "st_net",
+  "label": "Net special-teams kicking EPA per game",
+  "kind": "luck",
+  "side": "team",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.5049238316689584,
+  "q": 0.153282406804641,
+  "sigma": 3.1349509969586293,
+  "gain": 0.04771393868043466,
+  "half_life_games": 14.177744912971564,
+  "effective_window_games": 40.91647253007244,
+  "lr_stat": 2.7913379336096114,
+  "lr_p": 0.047387533851382335,
+  "q_over_sigma": 0.04889467393696036,
+  "tau_over_sigma": 0.16106275095170863,
+  "split_half_r": 0.19857586778686273,
+  "split_half_sb": 0.3313530217382527,
+  "season_to_season_r": 0.3179273548232351,
+  "q_over_sigma_ci": [
+   8.901844045732699e-08,
+   0.07653249229932323
+  ],
+  "half_life_ci": [
+   9.059110466378984,
+   7797963.386952587
+  ]
+ },
+ {
+  "family": "fg_oe",
+  "label": "Field goals made over expected",
+  "kind": "luck",
+  "side": "team",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.06144948884323217,
+  "q": 2.5619583767697363e-08,
+  "sigma": 0.48709971375330907,
+  "gain": 5.259617768308988e-08,
+  "half_life_games": 13178660.379774088,
+  "effective_window_games": 38025575.916457504,
+  "lr_stat": -1.8189894035458565e-12,
+  "lr_p": 0.5,
+  "q_over_sigma": 5.259617906626889e-08,
+  "tau_over_sigma": 0.12615381842403048,
+  "split_half_r": 0.07385830129148101,
+  "split_half_sb": 0.13755688474476557,
+  "season_to_season_r": 0.12636722004852785,
+  "q_over_sigma_ci": [
+   1.8766889797946475e-09,
+   1.1195093350650962e-07
+  ],
+  "half_life_ci": [
+   6302216.596573399,
+   371534958.12775
+  ]
+ },
+ {
+  "family": "margin_resid",
+  "label": "Game margin minus EPA-implied margin",
+  "kind": "luck",
+  "side": "team",
+  "n_series": 448,
+  "n_obs": 7294,
+  "tau": 0.5615036820548965,
+  "q": 1.1378303631080603e-06,
+  "sigma": 4.910872846824316,
+  "gain": 2.3169612954414014e-07,
+  "half_life_games": 2991621.4040446,
+  "effective_window_games": 8631994.72619094,
+  "lr_stat": -2.1827872842550278e-11,
+  "lr_p": 0.5,
+  "q_over_sigma": 2.3169615638569303e-07,
+  "tau_over_sigma": 0.1143388761160861,
+  "split_half_r": 0.041104876844946577,
+  "split_half_sb": 0.078963950240084,
+  "season_to_season_r": 0.304818661481052,
+  "q_over_sigma_ci": [
+   5.159334652515945e-10,
+   0.029197257735905535
+  ],
+  "half_life_ci": [
+   23.741671891266407,
+   NaN
+  ]
+ },
+ {
+  "family": "close_win",
+  "label": "One-score games: win rate",
+  "kind": "luck",
+  "side": "team",
+  "n_series": 448,
+  "n_obs": 3798,
+  "tau": 0.0566644075167368,
+  "q": 0.03875380259293717,
+  "sigma": 0.4907304542450508,
+  "gain": 0.07591494559599533,
+  "half_life_games": 8.779442488935642,
+  "effective_window_games": 25.3452734411958,
+  "lr_stat": 2.4979017148225466,
+  "lr_p": 0.05699904615654863,
+  "q_over_sigma": 0.07897166816874401,
+  "tau_over_sigma": 0.11546951493750356,
+  "split_half_r": 0.10039455289595917,
+  "split_half_sb": 0.1824701015317573,
+  "season_to_season_r": 0.09651398940827235,
+  "q_over_sigma_ci": [
+   1.1712527299889108e-07,
+   0.11419536911463016
+  ],
+  "half_life_ci": [
+   6.073137654713146,
+   5921305.794359801
+  ]
+ }
+]
