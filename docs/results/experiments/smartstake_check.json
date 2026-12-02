@@ -1,0 +1,67 @@
+{
+ "mapping": {
+  "matchkeys": 120,
+  "name_unmapped": 0,
+  "mapped": 120
+ },
+ "side_b_line_sign": 1,
+ "closes": {
+  "spread": {
+   "shared_games": 120,
+   "both_have_close": 119,
+   "same_line_pct": 91.6,
+   "median_gap_pp": 0.0,
+   "p95_gap_pp": 0.306,
+   "median_line_diff_when_different": 1.0,
+   "op_missing_close": 0,
+   "ss_missing_close": 1,
+   "pass": false
+  },
+  "total": {
+   "shared_games": 120,
+   "both_have_close": 0,
+   "same_line_pct": null,
+   "median_gap_pp": null,
+   "p95_gap_pp": null,
+   "median_line_diff_when_different": null,
+   "op_missing_close": 0,
+   "ss_missing_close": 120,
+   "pass": false
+  }
+ },
+ "clv": {
+  "bets": 95,
+  "spread": {
+   "bets": 95,
+   "mean_clv_oddspapi": 0.195,
+   "mean_clv_smartstake": 0.158,
+   "mean_diff": -0.037,
+   "identical_pct": 90.5
+  }
+ },
+ "lead_lag": {
+  "pinnacle_moves": 5,
+  "pinnacle_reverted_within_30min": 0,
+  "bookmaker": {
+   "moves": 2,
+   "follow5": 0,
+   "follow30": 0,
+   "follow5_pct": 0.0,
+   "follow30_pct": 0.0
+  },
+  "draftkings": {
+   "moves": 2,
+   "follow5": 0,
+   "follow30": 0,
+   "follow5_pct": 0.0,
+   "follow30_pct": 0.0
+  },
+  "fanduel": {
+   "moves": 1,
+   "follow5": 0,
+   "follow30": 0,
+   "follow5_pct": 0.0,
+   "follow30_pct": 0.0
+  }
+ }
+}
