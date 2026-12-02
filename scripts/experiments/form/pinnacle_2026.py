@@ -33,6 +33,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ticks", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--min-week", type=int, default=0, help="only games from this week on (forward test: 13)")
     a = ap.parse_args()
     games = load_games()
     games = games[games["season"] == 2026].set_index("game_id")
@@ -64,6 +65,7 @@ def main():
     wide = P.pivot_table(index="game_id", columns="scheme", values="pred")
     res_df = P.drop_duplicates("game_id").set_index("game_id")[["margin"]]
     d = pin.set_index("game_id").join(wide).join(res_df).dropna(subset=["margin"])
+    d = d[d["week"] >= a.min_week]
     d["cl"] = d["week"].astype(str)
     out = {"orientation": ori, "n_games": int(len(d)), "n_clean_open": int(d["open_after_prev_week"].sum()),
            "median_open_hours_before": float(d["open_hours_before"].median()),

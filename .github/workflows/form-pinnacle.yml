@@ -46,6 +46,8 @@ jobs:
             -out dec/ticks.jsonl.gz -pass env:CAPTURE_PASSPHRASE
           mkdir -p store/results
           python scripts/experiments/form/pinnacle_2026.py --ticks dec/ticks.jsonl.gz --out store/results/form_pinnacle_2026.json
+          # frozen forward test (docs/methodology/preregistration_form_gap_forward.md): weeks 13+ only
+          python scripts/experiments/form/pinnacle_2026.py --ticks dec/ticks.jsonl.gz --min-week 13 --out store/results/form_pinnacle_2026_forward.json
           rm -rf dec
       - name: Commit to market-data
         if: always()
