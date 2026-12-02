@@ -62,10 +62,13 @@ jobs:
           mkdir -p docs/results/experiments/hf_ci
           cp smartstake.log docs/results/experiments/hf_ci/smartstake.log || true
           git config user.name "hf-tests"; git config user.email "hf-tests@users.noreply.github.com"
+          # start from the latest branch tip so logs written by other runs cannot conflict with ours
+          mkdir -p /tmp/keep && cp -r docs/results/experiments /tmp/keep/
+          git fetch origin "${GITHUB_REF_NAME}" && git reset -q --hard FETCH_HEAD
+          cp -r /tmp/keep/experiments/. docs/results/experiments/
           git add docs/results/experiments
           git commit -m "hf-tests: smartstake results" || exit 0
           for i in 1 2 3 4; do
-            git pull --rebase origin "${GITHUB_REF_NAME}" || true
             git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
             sleep $((i*5))
           done

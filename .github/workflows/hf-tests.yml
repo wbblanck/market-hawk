@@ -42,6 +42,16 @@ jobs:
           MODE=$(cat .github/hf-tests-mode)
           if [ "$MODE" = "smoke" ]; then ARGS="--seasons 2024-2024 --bootstrap 500 --train-seasons 8 --n-estimators 4 --out out_tabpfn_smoke.md"; else ARGS="--train-seasons 8 --n-estimators 4"; fi
           python scripts/experiments/tabpfn_backtest.py $ARGS 2>&1 | tee tabpfn.log
+      - name: Keep the outputs as a build artifact too
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tabpfn-results
+          path: |
+            docs/results/experiments/tabpfn_backtest.*
+            docs/results/experiments/hf_ci/
+            tabpfn.log
+          if-no-files-found: warn
       - name: Commit results
         if: always()
         run: |
@@ -50,10 +60,13 @@ jobs:
           cp tabpfn.log docs/results/experiments/hf_ci/tabpfn_${MODE}.log || true
           [ -f out_tabpfn_smoke.md ] && cp out_tabpfn_smoke.md docs/results/experiments/hf_ci/tabpfn_smoke.md || true
           git config user.name "hf-tests"; git config user.email "hf-tests@users.noreply.github.com"
+          # start from the latest branch tip so logs written by other runs cannot conflict with ours
+          mkdir -p /tmp/keep && cp -r docs/results/experiments /tmp/keep/
+          git fetch origin "${GITHUB_REF_NAME}" && git reset -q --hard FETCH_HEAD
+          cp -r /tmp/keep/experiments/. docs/results/experiments/
           git add docs/results/experiments
           git commit -m "hf-tests: tabpfn $MODE results" || exit 0
           for i in 1 2 3 4; do
-            git pull --rebase origin "${GITHUB_REF_NAME}" || true
             git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
             sleep $((i*5))
           done

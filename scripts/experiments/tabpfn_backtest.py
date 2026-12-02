@@ -225,6 +225,11 @@ def main():
         v["pass"] = bool(v["mae_rule"] and v["logpmf_rule"] and u < 0)
     res["verdict"] = verdicts
     preds.to_parquet(ROOT / "data" / "processed" / "tabpfn_oof_predictions.parquet", index=False)
+    keep = ROOT / "docs" / "results" / "experiments" / "hf_ci"
+    keep.mkdir(parents=True, exist_ok=True)
+    preds.to_parquet(keep / "tabpfn_oof_predictions.parquet", index=False)  # model outputs only, no odds
+    if len(natdf):
+        natdf.to_csv(keep / "tabpfn_native_scores.csv.gz", index=False)
 
     L = ["# TabPFN v2 against ridge_v3", "",
          "Experiment `20261202-tabpfn-01`, pre-registered in "

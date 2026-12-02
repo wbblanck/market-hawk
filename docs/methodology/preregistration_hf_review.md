@@ -137,4 +137,10 @@ rebuilt. Nothing here is used to train or tune a strategy.
   usable close (0 of 120), so the total-line encoding was inspected with aggregate diagnostics. Cause: SmartStake labels the market
   `Total Points`, not `Total`, so no total rows were loaded; the loader now reads `Total Points`. Spread closes were 91.6% identical on the first run. The script also now reports,
   when the two main lines differ, whether each feed also offered the other's line. Pass thresholds are unchanged.
+* **2026-12-02, B (TabPFN), third note.** The first full ten-season run (same settings, seed 20261202) finished, but
+  its result files were lost to a CI git conflict when it tried to commit them. Its log had printed the final
+  pass-rule table, which was read before the rerun: margin fails the -log pmf rule, total passes all rules against the
+  8-season ridge control. Nothing was changed because of that; the same job is rerun unchanged (deterministic
+  seed) with the results committed more robustly, plus the predictions saved so that the pre-registered
+  beyond-the-line follow-up can be run on them. The all-history ridge reference was not in the printed output.
 
