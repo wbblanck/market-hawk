@@ -80,7 +80,7 @@ no line feature. Weather for predicted games is recorded weather, for both model
 **Schedule.** One fit per test season on all labelled games of earlier seasons (not weekly); predictions for the whole
 test season use features built with the as-of rule (checked: features of a sample of rows are identical when built from
 history truncated at their own T). The control is `ridge_v3` on the same annual schedule (its alpha chosen as in
-production on an inner season split). Test seasons 2015-2024 (training from 2002 on, the first season seeds history).
+production on an inner season split). Test seasons 2015-2024 (training rows from 2000 on; 1999 only seeds history, as in production).
 2025 and 2026 never read.
 
 **Metrics.** Primary: MAE of margin and total over all test games. Secondary: -log pmf of the integer outcome from
