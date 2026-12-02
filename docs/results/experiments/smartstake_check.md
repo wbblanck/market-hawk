@@ -1,8 +1,8 @@
 # SmartStake cross-check of the OddsPapi Pinnacle close
 
-Experiment `20261202-smartstake-01`, pre-registered in [preregistration_hf_review.md](../../methodology/preregistration_hf_review.md) (section C). Generated 2026-12-02 16:29 UTC by `scripts/experiments/smartstake_check.py` in GitHub Actions. Aggregates only: no single game's line, price or limit is published (vendor terms).
+Experiment `20261202-smartstake-01`, pre-registered in [preregistration_hf_review.md](../../methodology/preregistration_hf_review.md) (section C). Generated 2026-12-02 16:49 UTC by `scripts/experiments/smartstake_check.py` in GitHub Actions. Aggregates only: no single game's line, price or limit is published (vendor terms).
 
-Game mapping: {"matchkeys": 120, "name_unmapped": 0, "mapped": 120}; side-B spread line convention sign +1.
+Game mapping: {"matchkeys": 120, "name_unmapped": 0, "mapped": 120}; side-B spread line convention sign +1; total side-B rule `ffill_from_A`. Pinnacle total encoding (aggregates): {"rows": 0, "sides": {}, "matchkeys_with_both_sides": 0, "shared_line_values": 0, "shared_line_values_if_B_negated": 0}
 
 ## Step 1: Pinnacle close agreement (kickoff - 15 min, locked main-line rule)
 
@@ -11,7 +11,7 @@ Game mapping: {"matchkeys": 120, "name_unmapped": 0, "mapped": 120}; side-B spre
 | spread | 120 | 119 | 91.6 | 0.0 | 0.306 | **fail** |
 | total | 120 | 0 | None | None | None | **fail** |
 
-Closes missing: {"spread": {"oddspapi": 0, "smartstake": 1}, "total": {"oddspapi": 0, "smartstake": 120}}. Median line difference when lines differ: {"spread": 1.0, "total": null}.
+When the two main lines differ: {"spread": {"games": 10, "oddspapi_line_also_offered_by_smartstake": 2, "smartstake_line_also_offered_by_oddspapi": 9, "median_oddspapi_distance_from_even_pp": 0.92, "median_smartstake_distance_from_even_pp": 3.4}, "total": null}. Closes missing: {"spread": {"oddspapi": 0, "smartstake": 1}, "total": {"oddspapi": 0, "smartstake": 120}}. Median line difference when lines differ: {"spread": 1.0, "total": null}.
 
 ## Step 2: ridge_v2_open line CLV against each feed's close
 

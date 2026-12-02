@@ -1,2 +1,5 @@
+total diag {"rows": 0, "sides": {}, "matchkeys_with_both_sides": 0, "shared_line_values": 0, "shared_line_values_if_B_negated": 0}
+/home/runner/work/market-hawk/market-hawk/scripts/experiments/smartstake_check.py:120: UserWarning: Boolean Series key will be reindexed to match DataFrame index.
+  for (mk, bk), g in d[~sp].groupby(["matchKey", "book"]):
 mapping {'matchkeys': 120, 'name_unmapped': 0, 'mapped': 120} b_line_sign 1
 {"spread": false, "total": false}
