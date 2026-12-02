@@ -144,3 +144,10 @@ rebuilt. Nothing here is used to train or tune a strategy.
   seed) with the results committed more robustly, plus the predictions saved so that the pre-registered
   beyond-the-line follow-up can be run on them. The all-history ridge reference was not in the printed output.
 
+* **2026-12-02, B (TabPFN), outcome and follow-up.** The rerun finished (10,677 s). Against the 8-season ridge control,
+  total passes the pre-registered rule and margin fails the -log pmf rule. The control is weaker than production: against
+  the all-history ridge the total MAE gain is 0.071 and the margin gain is about 0.004, and the 80% intervals
+  under-cover (0.76 margin, 0.79 total). The pre-registered beyond-the-line follow-up
+  (`scripts/experiments/tabpfn_beyond_line.py`, run once on the saved predictions, TabPFN compared with the all-history
+  ridge) fails on both targets: no one-sided 95% slope bound above 0 and no hit rate above 52.38%. Per the kill rule
+  TabPFN is not used in production. Results: `docs/results/experiments/tabpfn_beyond_line.md`.
