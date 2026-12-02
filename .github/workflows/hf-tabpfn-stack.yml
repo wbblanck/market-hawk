@@ -1,0 +1,89 @@
+name: TabPFN on ridge_v3 (stack and residual)
+# Pre-registered test 20261202-tabpfn-stack-01 (docs/methodology/preregistration_hf_review.md, section D).
+# One job per test season and variant so the ten seasons run in parallel; the aggregate job scores them and commits
+# aggregates plus model outputs (no odds). Hugging Face is blocked from the cloud sandbox, so this runs here.
+on:
+  push:
+    branches: [claude/project-thread-tkl3o7]
+    paths:
+      - .github/workflows/hf-tabpfn-stack.yml
+      - scripts/experiments/tabpfn_stack_backtest.py
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [stack, resid]
+        season: [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - name: Install (CPU torch first, then the pinned tabpfn)
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e . "tabpfn==10.3.0"
+      - name: nflverse schedule and panels (through 2024; 2025 is never downloaded)
+        run: |
+          python -c "from nfl_market.data.games import download_games; download_games(refresh=True)"
+          python -m nfl_market.data.nflverse_ext --last-season 2024
+      - name: Fit ${{ matrix.variant }} ${{ matrix.season }}
+        env:
+          TABPFN_ALLOW_CPU_LARGE_DATASET: "true"
+        run: |
+          set -o pipefail
+          python scripts/experiments/tabpfn_stack_backtest.py fit --season ${{ matrix.season }} --variant ${{ matrix.variant }} --out-dir out_stack 2>&1 | tee fit.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stack-${{ matrix.variant }}-${{ matrix.season }}
+          path: |
+            out_stack/
+            fit.log
+
+  aggregate:
+    needs: fit
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e .
+      - name: nflverse schedule and panels (through 2024)
+        run: |
+          python -c "from nfl_market.data.games import download_games; download_games(refresh=True)"
+          python -m nfl_market.data.nflverse_ext --last-season 2024
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: stack-*
+          path: artifacts
+      - name: Collect the season files
+        run: |
+          mkdir -p out_stack
+          find artifacts -name '*.parquet' -exec cp {} out_stack/ \;
+          ls out_stack | wc -l
+      - name: Score the pre-registered tests
+        run: python scripts/experiments/tabpfn_stack_backtest.py aggregate --in-dir out_stack 2>&1 | tee aggregate.log
+      - name: Commit results
+        if: always()
+        run: |
+          mkdir -p docs/results/experiments/hf_ci
+          cp aggregate.log docs/results/experiments/hf_ci/tabpfn_stack_aggregate.log || true
+          git config user.name "hf-tests"; git config user.email "hf-tests@users.noreply.github.com"
+          mkdir -p /tmp/keep && cp -r docs/results/experiments /tmp/keep/
+          git fetch origin "${GITHUB_REF_NAME}" && git reset -q --hard FETCH_HEAD
+          cp -r /tmp/keep/experiments/. docs/results/experiments/
+          git add docs/results/experiments
+          git commit -m "hf-tests: tabpfn stack results" || exit 0
+          for i in 1 2 3 4; do
+            git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep $((i*5))
+          done
+          exit 1

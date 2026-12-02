@@ -120,6 +120,47 @@ rebuilt. Nothing here is used to train or tune a strategy.
 
 ---
 
+## D. TabPFN on top of ridge_v3 (`20261202-tabpfn-stack-01`)
+
+Added 2026-12-02 after sections A to C were scored, at Will's request ("I like 1 and 2": give TabPFN the ridge's
+prediction, and have it model the ridge's errors). It is a new test, written and committed before it is scored, and it
+inherits the seen results of B (TabPFN alone: no edge beyond the line). 2025 and 2026 are never read.
+
+**Question.** Does TabPFN add information beyond the line when it starts from the ridge's answer?
+
+**Base ridge.** The production-style `ridge_v3` fit once per test season on **all** earlier labelled games (the
+`ridge_v3_full_history` reference of B), alpha chosen as in production on an inner season split. Its predictions for
+the training rows are out of sample by leave-one-season-out: the prediction for a row of season `s` comes from the same
+ridge (same alpha) fit on all earlier-than-S games outside season `s`. Test rows only ever use the ridge fit on games
+before the test season. (Training-row ridge predictions therefore use some later-in-time games than their own season, all
+before the test season; this is standard out-of-fold stacking and does not touch the test rows.)
+
+**Variants** (same TabPFN v2 settings, window and seed as B: most recent 8 seasons before each test season,
+`n_estimators=4`, local CPU, features at T = kickoff - 24 h, no line feature):
+
+* `tabpfn_stack`: TabPFN fits `y` on the `ridge_v3` features plus the base ridge's prediction of that target as one
+  extra column; prediction is TabPFN's mean.
+* `tabpfn_resid`: TabPFN fits `y - ridge_oof` on the `ridge_v3` features only; prediction is the base ridge's
+  prediction for the test row plus TabPFN's predicted residual.
+
+**Design.** Test seasons 2015-2024, one fit per season, margin and total fitted separately. Each (season, variant) is
+its own CI job so the ten seasons run in parallel; an aggregate job scores them. Same benchmark as A and the B
+follow-up: nflverse `spread_line` / `total_line`.
+
+**Primary tests (per variant and target; 4 tests).** P1: one-sided 95% lower bound of the slope of (result - line) on
+(prediction - line) above 0, season-week cluster bootstrap, 10,000 draws, fixed seed. P2: hit rate above 52.38% on
+games with |prediction - line| >= 1.5, one-sided exact binomial, pushes dropped. Holm over the four tests applied to the
+larger of each test's P1 and P2 p-values (family alpha 0.05).
+
+**Pass rule.** A variant-target passes if it is significant under Holm, its slope is above the base ridge's slope on the
+same games, and the slope is positive in both 2015-2019 and 2020-2024. **Kill rule.** If no variant-target passes,
+stacking TabPFN on ridge_v3 is dropped, and with it TabPFN. A pass is only a lead: it goes to forward confirmation on
+our own 2026+ Pinnacle closes before 2025 is opened, as in A.
+
+**Secondary (descriptive, no decision).** MAE and paired-bootstrap difference against the base ridge.
+
+---
+
 ## Deviations
 
 * **2026-12-02, B (TabPFN), made before any TabPFN result was seen.** The first CI smoke run (one season, training on
