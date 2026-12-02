@@ -5,12 +5,31 @@
   "mapped": 120
  },
  "side_b_line_sign": 1,
- "total_b_rule": "ffill_from_A",
+ "total_b_rule": "same",
  "total_encoding": {
-  "rows": 0,
-  "sides": {},
-  "matchkeys_with_both_sides": 0,
-  "shared_line_values": 0,
+  "rows": 796992,
+  "sides": {
+   "B": 398572,
+   "A": 398420
+  },
+  "line_A": {
+   "nan": 0,
+   "zero": 0,
+   "neg": 0,
+   "min": 29.5,
+   "max": 62.5,
+   "half_integer_share": 0.588
+  },
+  "line_B": {
+   "nan": 0,
+   "zero": 0,
+   "neg": 0,
+   "min": 29.5,
+   "max": 62.5,
+   "half_integer_share": 0.588
+  },
+  "matchkeys_with_both_sides": 120,
+  "shared_line_values": 2213,
   "shared_line_values_if_B_negated": 0
  },
  "closes": {
@@ -34,32 +53,45 @@
   },
   "total": {
    "shared_games": 120,
-   "both_have_close": 0,
-   "same_line_pct": null,
-   "median_gap_pp": null,
-   "p95_gap_pp": null,
-   "median_line_diff_when_different": null,
-   "when_lines_differ": null,
+   "both_have_close": 119,
+   "same_line_pct": 86.6,
+   "median_gap_pp": 0.0,
+   "p95_gap_pp": 0.006,
+   "median_line_diff_when_different": 0.5,
+   "when_lines_differ": {
+    "games": 16,
+    "oddspapi_line_also_offered_by_smartstake": 2,
+    "smartstake_line_also_offered_by_oddspapi": 16,
+    "median_oddspapi_distance_from_even_pp": 0.23,
+    "median_smartstake_distance_from_even_pp": 2.57
+   },
    "op_missing_close": 0,
-   "ss_missing_close": 120,
+   "ss_missing_close": 1,
    "pass": false
   }
  },
  "clv": {
-  "bets": 95,
+  "bets": 190,
   "spread": {
    "bets": 95,
    "mean_clv_oddspapi": 0.195,
    "mean_clv_smartstake": 0.158,
    "mean_diff": -0.037,
    "identical_pct": 90.5
+  },
+  "total": {
+   "bets": 95,
+   "mean_clv_oddspapi": 0.026,
+   "mean_clv_smartstake": 0.021,
+   "mean_diff": -0.005,
+   "identical_pct": 85.3
   }
  },
  "lead_lag": {
-  "pinnacle_moves": 5,
+  "pinnacle_moves": 8,
   "pinnacle_reverted_within_30min": 0,
   "bookmaker": {
-   "moves": 2,
+   "moves": 3,
    "follow5": 0,
    "follow30": 0,
    "follow5_pct": 0.0,
