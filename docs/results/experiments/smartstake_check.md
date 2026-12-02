@@ -1,6 +1,6 @@
 # SmartStake cross-check of the OddsPapi Pinnacle close
 
-Experiment `20261202-smartstake-01`, pre-registered in [preregistration_hf_review.md](../../methodology/preregistration_hf_review.md) (section C). Generated 2026-12-02 20:17 UTC by `scripts/experiments/smartstake_check.py` in GitHub Actions. Aggregates only: no single game's line, price or limit is published (vendor terms).
+Experiment `20261202-smartstake-01`, pre-registered in [preregistration_hf_review.md](../../methodology/preregistration_hf_review.md) (section C). Generated 2026-12-02 17:10 UTC by `scripts/experiments/smartstake_check.py` in GitHub Actions. Aggregates only: no single game's line, price or limit is published (vendor terms).
 
 Game mapping: {"matchkeys": 120, "name_unmapped": 0, "mapped": 120}; side-B spread line convention sign +1; total side-B rule `same`. Pinnacle total encoding (aggregates): {"rows": 796992, "sides": {"B": 398572, "A": 398420}, "line_A": {"nan": 0, "zero": 0, "neg": 0, "min": 29.5, "max": 62.5, "half_integer_share": 0.588}, "line_B": {"nan": 0, "zero": 0, "neg": 0, "min": 29.5, "max": 62.5, "half_integer_share": 0.588}, "matchkeys_with_both_sides": 120, "shared_line_values": 2213, "shared_line_values_if_B_negated": 0}
 

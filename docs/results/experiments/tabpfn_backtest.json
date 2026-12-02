@@ -5,67 +5,76 @@
  },
  "tabpfn_version": "10.3.0",
  "seconds_tabpfn": {
-  "2024": 1111.8188145160675
+  "2015": 1074.0891013145447,
+  "2016": 1070.737519979477,
+  "2017": 1052.277794599533,
+  "2018": 1050.2190563678741,
+  "2019": 1050.6965975761414,
+  "2020": 1050.2289431095123,
+  "2021": 1061.7961602210999,
+  "2022": 1069.2160799503326,
+  "2023": 1084.7056620121002,
+  "2024": 1098.388794183731
  },
  "mae": [
   {
    "target": "margin",
-   "mae_ridge_full_history": 10.084188694829937,
-   "n": 285,
-   "mae_ridge": 10.125534356571643,
-   "mae_tabpfn": 10.012113246487484,
-   "diff": -0.11342111008415799,
-   "upper95_one_sided": 0.021659648032738316,
+   "mae_ridge_full_history": 10.13973312047167,
+   "n": 2743,
+   "mae_ridge": 10.209623287481637,
+   "mae_tabpfn": 10.135640344559254,
+   "diff": -0.07398294292238242,
+   "upper95_one_sided": -0.01581800896265552,
    "ci95": [
-    -0.2747188878086499,
-    0.03685721434300528
+    -0.14369134957734517,
+    -0.00495971931828516
    ]
   },
   {
    "target": "total",
-   "mae_ridge_full_history": 9.916254092920767,
-   "n": 285,
-   "mae_ridge": 9.88924355982316,
-   "mae_tabpfn": 9.871286115755382,
-   "diff": -0.01795744406777933,
-   "upper95_one_sided": 0.07983256858006142,
+   "mae_ridge_full_history": 10.688389064797304,
+   "n": 2743,
+   "mae_ridge": 10.81570781663044,
+   "mae_tabpfn": 10.617311860320434,
+   "diff": -0.19839595631000434,
+   "upper95_one_sided": -0.1367942160712041,
    "ci95": [
-    -0.13430557519215622,
-    0.09407391884556378
+    -0.27215910245010755,
+    -0.12543657431059782
    ]
   }
  ],
  "secondary": [
   {
    "target": "margin",
-   "tabpfn_neglogpmf_2018_2024": 3.913645166241489,
-   "production_neglogpmf_2018_2024": null,
-   "tabpfn_cover80": 0.7649122807017544,
-   "tabpfn_brier_over_line": 0.14069035176245842
+   "tabpfn_neglogpmf_2018_2024": 3.919539524820934,
+   "production_neglogpmf_2018_2024": 3.8843339411137388,
+   "tabpfn_cover80": 0.7605561277033985,
+   "tabpfn_brier_over_line": 0.2592534071785385
   },
   {
    "target": "total",
-   "tabpfn_neglogpmf_2018_2024": 3.9489423277902342,
-   "production_neglogpmf_2018_2024": null,
-   "tabpfn_cover80": 0.8175438596491228,
-   "tabpfn_brier_over_line": 0.25407227175128394
+   "tabpfn_neglogpmf_2018_2024": 4.011011039157649,
+   "production_neglogpmf_2018_2024": 4.03907752425856,
+   "tabpfn_cover80": 0.7883625128733265,
+   "tabpfn_brier_over_line": 0.2550055489702762
   }
  ],
  "holm_note": "per-target MAE bounds are one-sided 95%; the 97.5% bound (Holm over two targets) decides the verdict",
  "verdict": [
   {
    "target": "margin",
-   "mae_rule": false,
+   "mae_rule": true,
    "logpmf_rule": false,
-   "upper975": 0.03685721434300528,
+   "upper975": -0.00495971931828516,
    "pass": false
   },
   {
    "target": "total",
-   "mae_rule": false,
-   "logpmf_rule": false,
-   "upper975": 0.09407391884556378,
-   "pass": false
+   "mae_rule": true,
+   "logpmf_rule": true,
+   "upper975": -0.12543657431059782,
+   "pass": true
   }
  ]
 }
