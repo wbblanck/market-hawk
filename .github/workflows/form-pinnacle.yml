@@ -1,12 +1,9 @@
 name: Form vs Pinnacle 2026
 # Forward test for the recent-form study (docs/methodology/preregistration_recent_form.md). Decrypts the Pinnacle tick
 # history with CAPTURE_PASSPHRASE, scores the frozen rating schemes on 2026 and writes AGGREGATE results only to the
-# market-data branch (results/form_pinnacle_2026.json). Manual dispatch; the push trigger fires only when this file changes.
+# market-data branch (results/form_pinnacle_2026.json).  Manual dispatch only.
 on:
   workflow_dispatch: {}
-  push:
-    branches: [claude/project-thread-jk50z4]
-    paths: [.github/workflows/form-pinnacle.yml]
 
 permissions:
   contents: write
