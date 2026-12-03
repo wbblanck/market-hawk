@@ -192,3 +192,14 @@ our own 2026+ Pinnacle closes before 2025 is opened, as in A.
   (`scripts/experiments/tabpfn_beyond_line.py`, run once on the saved predictions, TabPFN compared with the all-history
   ridge) fails on both targets: no one-sided 95% slope bound above 0 and no hit rate above 52.38%. Per the kill rule
   TabPFN is not used in production. Results: `docs/results/experiments/tabpfn_beyond_line.md`.
+* **2026-12-02, D (TabPFN on ridge_v3), outcome.** Run as written (20 parallel CI jobs, seed 20261202, finished in about
+  15 minutes because these jobs predict the mean only; B's long runtime came mostly from the extra distribution
+  outputs). No variant-target passes: none is Holm-significant, and the best slope lower bound is -0.019
+  (`tabpfn_resid`, margin). Hit rates on picks 1.5+ points from the line are 50.3% to 50.9% on 1,537 to 1,620 picks per
+  variant-target. Kill rule applies: stacking TabPFN on `ridge_v3` and TabPFN itself are dropped.
+  MAE against the base ridge is within noise (-0.039 on totals for `tabpfn_stack`, the largest, with a 95% interval of
+  -0.087 to 0.011). Results: `docs/results/experiments/tabpfn_stack_backtest.md`.
+* **2026-12-02, descriptive addition (post-hoc, no decision).** After review, `scripts/experiments/hit_rate_counts.py`
+  reports wins, losses, exact 95% intervals and -110 ROI for every pick set in A, B and D
+  (`docs/results/experiments/hit_rate_counts.md`). The SmartStake verdict wording is also narrowed: it is a partial
+  validation of the OddsPapi history for 120 games, and does not show the two feeds have independent upstream sources.
