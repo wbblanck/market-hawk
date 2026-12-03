@@ -1,0 +1,172 @@
+<title>Recent Form Study</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one reading column, answer first, two dot-plot charts, tables for the rest. */
+:root{
+  --bg:#f7f8f9; --surface:#ffffff; --ink:#1b1f24; --ink2:#5a626b; --rule:#dde1e5;
+  --accent:#257de0; --warm:#f47230; --good:#008a17; --soft:#eef3fa;
+  --font-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-head:"Space Grotesk","Inter",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#14171a; --surface:#1b1f23; --ink:#eceef0; --ink2:#a0a8b0; --rule:#30363c;
+  --accent:#338ced; --warm:#e76624; --good:#0aac23; --soft:#1d2733; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#14171a; --surface:#1b1f23; --ink:#eceef0; --ink2:#a0a8b0; --rule:#30363c;
+  --accent:#338ced; --warm:#e76624; --good:#0aac23; --soft:#1d2733; color-scheme:dark;}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.55;
+  padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:860px;margin:0 auto}
+h1,h2,h3{font-family:var(--font-head);text-wrap:balance;line-height:1.2;margin:0}
+h1{font-size:30px;font-weight:600}
+h2{font-size:21px;font-weight:600;margin-top:44px;padding-top:6px}
+h3{font-size:16px;font-weight:600;margin-top:24px}
+p{margin:10px 0;max-width:68ch}
+.lede{color:var(--ink2);font-size:14px;margin-top:6px}
+.answer{background:var(--soft);border:1px solid var(--rule);border-radius:8px;padding:18px 20px;margin-top:22px}
+.answer p{max-width:none}
+ul{padding-left:20px;margin:8px 0}
+li{margin:6px 0;max-width:68ch}
+.tw{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums;background:var(--surface)}
+th,td{border-bottom:1px solid var(--rule);padding:7px 10px;text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--ink2);font-size:12px;letter-spacing:.02em}
+.note{color:var(--ink2);font-size:13px}
+.chart{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:14px 12px 8px;margin:14px 0;overflow-x:auto}
+.chart svg{display:block;min-width:620px;width:100%;height:auto}
+.chart .cap{font-size:12px;color:var(--ink2);margin:6px 4px 0}
+.leg{display:flex;gap:16px;font-size:12px;color:var(--ink2);margin:0 4px 8px;flex-wrap:wrap}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.pro td:first-child{white-space:nowrap;font-weight:600;color:var(--ink2);width:1%}
+code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:5px 8px;border-radius:5px;z-index:20;display:none;max-width:260px}
+</style>
+
+<main>
+<h1>Recent form versus season ratings</h1>
+<p class="lede">NFL team strength, 2011 to 2026. Research only; nothing here changes the picks page or any default model.</p>
+
+<div class="answer">
+<p><b>Short answer: do not weight the last 4 games above the season.</b> Team strength does drift during a season, so a rating should lean a little toward recent games, but only slowly, with a half-life of roughly 8 to 16 games for offence and longer for defence. A last-4 rating predicts margins clearly worse than a season-to-date rating (RMSE @@L4RMSE@@ versus @@S0RMSE@@ points, 2018 to 2024), and the gap is far outside the noise.</p>
+<ul>
+<li><b>How fast strength changes.</b> Offensive efficiency drifts measurably (half-life about 8 games for EPA per play). Defensive efficiency drifts less and is not distinguishable from stable within a season. Luck-driven stats (field-goal accuracy, defensive turnovers, close-game wins, margin beyond what EPA implies) show no usable carry-over at all.</li>
+<li><b>Best weighting on margin error.</b> Season to date, a 16-week half-life and a state-space rating with fitted drift are statistically tied (squared-error change versus season to date: half-life 16 @@HL16D@@ @@HL16CI@@, state-space @@S3D@@ @@S3CI@@). Shorter windows lose, and the shorter the worse.</li>
+<li><b>Against the market.</b> No rating-only model beats the closing line (the line's RMSE is @@MKTRMSE@@ over @@NGAMES@@ games). The production model already leans slightly too hard on recent games: adding the last-4 gap to it carries a coefficient of @@GAP4@@ @@GAP4CI@@ against its own errors, and out-of-sample it changes nothing.</li>
+<li><b>What explains swings.</b> A change of starting QB is the one identifiable event with a clear, lasting effect. About half of the measured quality gap between the new and old QB shows up in the passing rating, and it persists while the new QB keeps playing. Injury-report counts add little. Drift remains after the events are accounted for.</li>
+<li><b>Held up forward.</b> On 2026 weeks 5 to 12 the order is the same (last-4 worst). The 2025 holdout is still unopened (decision at the end).</li>
+</ul>
+</div>
+
+<h2>What a top professional would do, and what this used</h2>
+<div class="tw"><table class="pro">
+<tr><td>Beyond the ask</td><td>Measure how much of a team's game-to-game movement is signal before choosing any window. Remove opponent strength, test garbage-time handling, and treat "last 4" as one weighting among many instead of the alternative to "season". Judge a rating by the market's own behaviour (does the line move toward it?) as well as by results. Fix the tests in writing before running them.</td></tr>
+<tr><td>Rawest material</td><td>nflverse play-by-play, every snap with its EPA (2011 to 2024, plus live 2026), rather than team-game summaries; weekly injury reports and snap counts for the events; Pinnacle's full tick history for 2026 instead of one open and one close.</td></tr>
+<tr><td>Methods and tools</td><td>Opponent-adjusted weighted ridge ratings (season to date, last-N, exponential decay); a joint offence/defence Kalman filter whose drift is fit by maximum likelihood (numba); likelihood-ratio tests; split-half reliability; week-clustered bootstrap; walk-forward scoring under the repository's result-availability rule. PyMC was not needed: the model is linear and Gaussian, so the Kalman likelihood is exact.</td></tr>
+<tr><td>What else shows it is right</td><td>The market (closing line, opening line, Pinnacle's 2026 moves); the locked 2025 season; live 2026 games that no choice was tuned on; a pre-registration committed before any run; unit tests including a future-data perturbation check; the same code rerun on encrypted 2026 data in GitHub Actions.</td></tr>
+</table></div>
+
+<h2>1. How fast does strength change?</h2>
+<p>For each statistic family, the opponent-adjusted game series of every team-season (2011 to 2024 regular seasons) is modelled as a slowly moving true level plus single-game noise. The chart shows the fitted drift per game relative to the noise in one game; zero means the level does not move within a season. A drift of 0.08 means the true level wanders by about 8% of one game's noise each game, which is a half-life near 8 games.</p>
+<div class="chart"><div class="leg"><span><i style="background:var(--accent)"></i>skill-type statistic</span><span><i style="background:var(--warm)"></i>luck-driven statistic</span></div>
+<svg id="c1" viewBox="0 0 720 560" role="img" aria-label="Drift per game relative to single-game noise, by statistic family"></svg>
+<div class="cap">Bars show the 95% interval (500 team-season bootstrap resamples). Filled dots: drift detected (likelihood-ratio p &lt; 0.05); hollow: not detected.</div></div>
+<p>Offence is the part that moves: EPA per play, pass EPA, success rate and points all drift with half-lives of 8 to 10 games. Rushing defence drifts about as much (about 11). Passing defence, overall defence and sack rate allowed carry less drift than the data can resolve. Turnovers, special teams, field goals over expected, close-game results and margin beyond EPA are mostly noise: their split-half reliability is 0.08 to 0.38, against 0.5 to 0.8 for the efficiency stats.</p>
+
+<h2>2. Which weighting predicts margins best?</h2>
+<p>Each scheme rates every team's offence and defence (pass and rush separately, opponent adjusted) using only games available 24 hours before kickoff, then maps the rating gap to a home margin with a fit made only on earlier seasons. Tuning used 2014 to 2017. Scoring is 2018 to 2024 regular-season games (1,824 games). Lower is better; the chart shows the change in squared error against season to date.</p>
+<div class="chart"><div class="leg"><span><i style="background:var(--warm)"></i>last N weeks</span><span><i style="background:var(--accent)"></i>exponential decay</span><span><i style="background:var(--good)"></i>state-space</span></div>
+<svg id="c2" viewBox="0 0 720 420" role="img" aria-label="Change in squared margin error versus season to date, by rating scheme"></svg>
+<div class="cap">Points squared per game; left of zero beats season to date. Bars: 95% interval from 2,000 week-clustered bootstrap resamples.</div></div>
+<div class="tw">@@SCHEME_TABLE@@</div>
+<p>Three readings. First, recency weighting is not free: a last-4 window throws away most of the evidence, so noise costs more than staleness. Second, the optimum is a long memory with mild decay; half-lives of 8 and 16 weeks are indistinguishable from the season-to-date rating. Third, letting the state-space model drift (fitted from likelihood, never from margins) is a small gain over forcing it to zero: @@S3D@@ points squared against season to date, and about -0.4 against its own no-drift version, an interval that includes zero. That matches section 1: there is real drift, and it is slow.</p>
+
+<h2>3. Against the market</h2>
+<p>A rating can predict margins and still add nothing to a line that already contains the same information. Two tests on 2018 to 2024: does the gap between a rating and the closing line predict how the result lands against the close, and does the gap between the rating and the opening line predict how the line moves from open to close. (Opening line: the AusSportsBetting file, bet365 after early 2018, timing within the week unknown. Closing line: the nflverse spread, capture time unknown.)</p>
+<div class="tw">@@MARKET_TABLE@@</div>
+<ul>
+<li>No rating beats the close (slopes near zero; the production model's +0.10 is inside the noise).</li>
+<li>Every rating, including the production model, predicts line movement: when a rating sits 1 point above the open, the line tends to move about 0.14 to 0.18 of a point toward it by the close. The last-4 rating moves less (0.05) because its gap is mostly noise. Part of this is mechanical: the open can predate the previous week's results.</li>
+<li>The form gap itself (last-4 rating minus season rating) does not predict how the line moves (@@GAP4MOVE@@ @@GAP4MOVECI@@). A 4-week-half-life version does (@@GAPHLMOVE@@ @@GAPHLMOVECI@@), but it does not predict results against the close (@@GAPHLRES@@ @@GAPHLRESCI@@): the market takes in recent form by the close.</li>
+<li>Added to ridge_v3, the last-4 gap has a coefficient of @@GAP4@@ @@GAP4CI@@ on the model's own error, so the model already weights recent games a little too much. Refit out-of-sample, the correction moves margin MAE from @@WFB@@ to @@WFA@@, which is nothing.</li>
+</ul>
+
+<h2>4. What explains swings in form?</h2>
+<p>Two views. The first measures the swing directly: in each team-game, the team's pass EPA per dropback minus its average over the previous four games. The second puts the events inside the state-space model and asks whether the rating shifts when they happen, and whether any drift is left over.</p>
+<ul>
+<li><b>QB changes.</b> Across @@QBN@@ in-season changes of starter (2012 to 2024), the new-minus-old QB quality gap (each QB's EPA per dropback over his last 16 games, shrunk) explains the passing swing in that game with a slope of @@QBSLOPE@@ @@QBCI@@, about @@QBR2@@% of the variance. The effect shows up again in the next game (@@QBNEXT@@ @@QBNEXTCI@@) and three games later (@@QB3@@ @@QB3CI@@) when the new starter is still in. Unsigned jump variance on QB changes found nothing, which is why the signed gap is the right input.</li>
+<li><b>Injuries.</b> Small. In the 2011 to 2017 fit the injury-report counts do nothing detectable. With all seasons, offensive starters out lower the rushing rating and defensive starters out raise passing EPA allowed (snap-weighted, about 0.01 to 0.015 EPA per dropback per starter-equivalent, a few tenths of a point per game). Table below.</li>
+<li><b>Schedule.</b> Short weeks add some noise (borderline) and byes and travel do not matter detectably.</li>
+<li><b>Drift left over.</b> Even with the events in, the likelihood-ratio test for zero drift in the passing offence goes from @@DRIFT24@@ (2011 to 2024) and stays significant. Roughly speaking, QB identity and injuries do not account for the slow movement; it is not just personnel.</li>
+</ul>
+<div class="tw">@@EVENTS_TABLE@@</div>
+<p class="note">The first two rows are the fraction of the QB quality gap that moves the rating (1.0 would mean the whole measured gap shows up; QB quality is itself estimated with error, so about 0.5 is expected). Snap counts originate from Pro-Football-Reference, whose terms bar machine-learning use; they appear here only as a check on the injury result and are not used in any model.</p>
+
+<h2>5. Forward checks</h2>
+<h3>2026 weeks 5 to 12 (115 games)</h3>
+<p>Frozen choices from the tuning seasons, stage-two fit on 2012 to 2024. Ratings carry across two offseasons because 2025 is locked. The nflverse close misses by an RMSE of @@FWDCLOSE@@ over the same games.</p>
+<div class="tw">@@FWD_TABLE@@</div>
+<h3>Against Pinnacle's 2026 open and close</h3>
+@@PIN@@
+
+<h2>Limits</h2>
+<ul>
+<li>Section 1 adjusts for opponents with each opponent's full-season average (leaving the game out), a descriptive device that is not point-in-time. Sections 2 to 5 are point-in-time.</li>
+<li>The rating-only comparison uses EPA components only. A richer production model has other inputs (Elo, points, weather, QB status), which is why section 3 tests the gap on top of it.</li>
+<li>Opening lines for 2018 to 2024 come from a different book and timing than the closes, and one week of results can leak into a move. Pinnacle's own history (2026) is the cleaner test but has one season of games.</li>
+<li>Event models use final weekly injury reports and the ex-post starting QB, so they explain swings and are not a forecasting input.</li>
+</ul>
+
+<h2>Reproduce</h2>
+<p><code>scripts/experiments/form/</code> in the repository; the pre-registration is <code>docs/methodology/preregistration_recent_form.md</code>. Order: <code>build_panel.py</code>, <code>reliability_drift.py</code>, <code>run_schemes.py grid</code> then <code>score</code>, <code>market_tests.py</code>, <code>events_signed.py</code>, <code>qb_swing.py</code>, <code>forward_2026.py</code>. The Pinnacle step runs in the <code>Form vs Pinnacle 2026</code> workflow.</p>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+const DATA = @@DATA@@;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent, text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!==undefined)e.textContent=text;if(parent)parent.appendChild(e);return e}
+const tip = document.getElementById("tip");
+function showTip(ev, html){tip.innerHTML=html;tip.style.display="block";const x=Math.min(ev.clientX+12, window.innerWidth-270);tip.style.left=x+"px";tip.style.top=(ev.clientY+14)+"px"}
+function hideTip(){tip.style.display="none"}
+
+function dotplot(svgId, rows, o){
+  const svg=document.getElementById(svgId); svg.innerHTML="";
+  const W=720, left=o.left, right=30, top=14, rowH=o.rowH, H=top+rows.length*rowH+48;
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  const x=v=>left+(v-o.min)/(o.max-o.min)*(W-left-right);
+  const ink=css("--ink"), ink2=css("--ink2"), rule=css("--rule");
+  o.ticks.forEach(t=>{el("line",{x1:x(t),x2:x(t),y1:top,y2:H-38,stroke:rule,"stroke-width":t===o.zero?1.5:1},svg);
+    el("text",{x:x(t),y:H-24,"text-anchor":"middle","font-size":11,fill:ink2},svg,o.fmt(t))});
+  el("text",{x:(left+W-right)/2,y:H-5,"text-anchor":"middle","font-size":11,fill:ink2},svg,o.xlabel);
+  let prev=null;
+  rows.forEach((r,i)=>{
+    const y=top+i*rowH+rowH/2, col=css(o.color(r));
+    if(o.group && prev!==null && o.group(r)!==prev) el("line",{x1:8,x2:W-right,y1:top+i*rowH,y2:top+i*rowH,stroke:rule},svg);
+    prev=o.group?o.group(r):null;
+    el("text",{x:left-10,y:y+4,"text-anchor":"end","font-size":12,fill:ink},svg,r.label);
+    const lo=Math.max(o.min,r.lo), hi=Math.min(o.max,r.hi);
+    if(r.hi>r.lo) el("line",{x1:x(lo),x2:x(hi),y1:y,y2:y,stroke:col,"stroke-width":2.5,"stroke-linecap":"round"},svg);
+    const filled=o.filled?o.filled(r):true;
+    const c=el("circle",{cx:x(Math.min(o.max,Math.max(o.min,r.v))),cy:y,r:5,fill:filled?col:css("--surface"),stroke:col,"stroke-width":2},svg);
+    const hit=el("rect",{x:0,y:y-rowH/2,width:W,height:rowH,fill:"transparent"},svg);
+    hit.addEventListener("mousemove",e=>showTip(e,o.tip(r))); hit.addEventListener("mouseleave",hideTip);
+    hit.addEventListener("touchstart",e=>{const t=e.touches[0];showTip(t,o.tip(r))},{passive:true});
+  });
+}
+function draw(){
+  const d1=DATA.drift.map(r=>({label:r.label,v:r.q,lo:r.lo,hi:r.hi,kind:r.kind,p:r.p}));
+  dotplot("c1",d1,{left:300,rowH:21,min:0,max:0.13,zero:0,ticks:[0,0.03,0.06,0.09,0.12],fmt:v=>v.toFixed(2),
+    xlabel:"drift per game ÷ single-game noise",color:r=>r.kind==="luck"?"--warm":"--accent",filled:r=>r.p<0.05,
+    tip:r=>`<b>${r.label}</b><br>drift ${r.v.toFixed(3)} [${r.lo.toFixed(3)}, ${r.hi.toFixed(3)}]<br>test p = ${r.p.toFixed(3)}`});
+  const d2=DATA.schemes.map(r=>({label:r.label,v:r.d,lo:r.lo,hi:r.hi,grp:r.grp,rmse:r.rmse}));
+  dotplot("c2",d2,{left:230,rowH:28,min:-4,max:30,zero:0,ticks:[0,5,10,15,20,25,30],fmt:v=>String(v),
+    xlabel:"change in squared margin error vs season to date (points²)",
+    color:r=>({win:"--warm",exp:"--accent",ss:"--good",base:"--ink2"})[r.grp],group:r=>r.grp==="base"?"b":r.grp,
+    tip:r=>`<b>${r.label}</b><br>RMSE ${r.rmse.toFixed(2)}<br>change ${r.v>=0?"+":""}${r.v.toFixed(2)} [${r.lo.toFixed(2)}, ${r.hi.toFixed(2)}]`});
+}
+draw();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",draw);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+</script>
