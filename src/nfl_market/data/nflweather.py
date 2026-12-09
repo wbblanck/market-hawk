@@ -81,7 +81,7 @@ def summarize(game_id: str, markdown: str) -> dict:
     rec["nw_bad_weather"] = bool(wet or windy)
     if rec["nw_bad_weather"]:
         rec["nw_note"] = (f"NFLWeather: {rec['nw_precip_prob']:.0f}% rain chance, wind {rec['nw_wind_mph']:.0f} mph "
-                          f"(gusts {rec['nw_gust_mph']:.0f}): no total bets")
+                          f"(gusts {rec['nw_gust_mph']:.0f}): no model total bet, weather-under tracker instead")
     return rec
 
 

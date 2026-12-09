@@ -120,7 +120,7 @@ def game_forecasts(games: pd.DataFrame, stadium_ids: pd.Series | dict, *, weathe
         else:
             rec.update(fc_wind_mph=w[0], fc_temp_f=w[1], fc_precip_mm=w[2], bad_weather=is_bad_weather(w[0], w[2]))
             if rec["bad_weather"]:
-                rec["weather_note"] = f"forecast wind {w[0]:.0f} mph, rain/snow {w[2]:.1f} mm: no total bets"
+                rec["weather_note"] = f"forecast wind {w[0]:.0f} mph, rain/snow {w[2]:.1f} mm: no model total bet, weather-under tracker instead"
         rows.append(rec)
     return pd.DataFrame(rows, columns=list(FORECAST_COLUMNS))
 
