@@ -402,3 +402,51 @@ holdout access:    none
 decision:          verdict of 20261130-repeat-signal-01 stands; no adaptive model. Reference reading: Will's quant
                    list (Labbe ch. 8, Sarkka 6.1, Bayes Rules ch. 15, Palomar 3.6).
 ```
+
+```
+experiment_id:     20261209-totals-models-01
+created_at_utc:    2026-12-09T20:45:00Z
+operator:          Claude (requested by Will)
+hypothesis:        Will asked why the default totals model (ridge_v3) is not xgb_v2, whose pooled total MAE is 0.017
+                   lower than ridge_v2's, and asked for every sensible variant to be tried. H1: a tree model that also
+                   sees the weather columns (xgb_v3) or an equal-weight blend with ridge_v3 has lower total MAE than
+                   ridge_v3. Direction: lower. Margin and win log loss are secondary and must not get worse.
+target/grain/T:    game total (primary), home margin and P(home win) (secondary); one row per game; T = kickoff - 24h
+data:              nflverse games.csv; nflverse_ext panels (EPA, injuries, game_weather); step-3 OOF predictions of
+                   the production models; recorded weather for test rows (optimistic for every weather model alike,
+                   so the comparison between weather models is fair; see weather_forecast_backtest.md for forecasts)
+features:          ridge_v3 / xgb_v2 sets plus wx_outdoor, wx_wind, wx_wind_10, wx_cold, wx_precip
+charter:           season_wf_weekly_v1, test seasons 2015-2024, 2025 never read; clean seasons 2015, 2022-2024
+candidates (all fixed here, before the first scored run; nothing is tuned on results):
+                   xgb_v3          xgb_v2 settings + weather columns
+                   xgb_v3_shallow  depth 2, 200 trees, lr 0.03, other settings as xgb_v3
+                   xgb_v3_deep     depth 4, 300 trees, lr 0.02, other settings as xgb_v3
+                   xgb_v3_huber    xgb_v3 with objective reg:pseudohubererror, huber_slope 10
+                   ridge_v3_int    ridge_v3 + wx_wind_10 x (home+away pass EPA), wx_precip x (home+away offence EPA),
+                                   wx_cold x (home+away offence EPA)
+                   blend_rx3       equal weights ridge_v3 + xgb_v3
+                   blend_rx2       equal weights ridge_v3 + xgb_v2
+                   blend_rxe3      equal weights ridge_v3 + xgb_v3 + elo_v1 (total components of stack_v2, weather added)
+                   Not run (reason): LightGBM and CatBoost (lgbm lost to xgb on totals in the 2026-11-25 run), neural
+                   nets and BART (skipped by Will 2026-11-26), fitted stack weights (stack_v2 already reported).
+primary metric:    pooled total MAE; paired game-clustered bootstrap (clusters = season-week, B=2000) of candidate minus
+                   ridge_v3, also versus xgb_v2
+success rule:      keep only if the 99% interval (nine comparisons, so stricter than 95%) of candidate minus ridge_v3
+                   total MAE is below 0 and the candidate is better in at least 7 of 10 seasons; margin MAE and win log
+                   loss CIs must not be above 0. Anything else is discard or follow-up. Results are descriptive
+                   (post-hoc labelled) beyond this rule.
+baselines:         ridge_v3 (default), xgb_v2, ridge_v2, elo_v1, nflverse closing line (benchmark only)
+code/env/command:  scripts/experiments/totals_models_compare.py run <model> (one process per model), then
+                   scripts/experiments/totals_models_compare.py report
+status:            completed 2026-12-09
+results:           pooled total MAE (ridge_v3 10.631): xgb_v3 10.626, xgb_v3_shallow 10.619, xgb_v3_deep 10.686,
+                   xgb_v3_huber 10.612, ridge_v3_int 10.626, blend_rx3 10.607, blend_rx2 10.618, blend_rxe3 10.654
+                   (xgb_v2 10.661, ridge_v2 10.678). Best paired diff vs ridge_v3: blend_rx3 -0.024 [-0.056, +0.006],
+                   99% [-0.066, +0.014], 6/10 seasons. Full table: docs/results/model_comparison.md
+decision:          discard all eight candidates (keep rule not met); ridge_v3 stays the default
+deviation:         xgb_v3_huber diverged (predicted totals ~720) with the xgboost default base_score, so base_score
+                   was set to 45.0 (total) and 2.0 (margin) for that model only. Nothing else about the plan changed.
+holdout:           2025 and 2026 not read
+note:              an earlier run (weather_forecast_backtest.md) had already scored xgb_wx on 2019-24; this run covers
+                   2015-24 and adds the other variants
+```
