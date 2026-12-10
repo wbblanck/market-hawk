@@ -23,6 +23,8 @@ BL = {"blend_rx3": ("ridge_v3", "xgb_v3"), "blend_rx2": ("ridge_v3", "xgb_v2"), 
 COMBOS = {"c1": ("ridge_v3", "xgb_v3", "tabpfn_v2"), "c2": ("xgb_v3", "tabpfn_v2"), "c3": ("ridge_v3", "tabpfn_v2"),
           "c4": ("xgb_v3", "xgb_v3_huber", "xgb_v3_shallow"), "c5": ("ridge_v3", "xgb_v3", "xgb_v3_huber", "xgb_v3_shallow"),
           "c6": ("ridge_v3", "xgb_v3", "xgb_v3_huber", "xgb_v3_shallow", "tabpfn_v2")}
+COMBOS_W = {"c1w": ("ridge_v3", "xgb_v3", "tabpfn_v2_wk"), "c2w": ("xgb_v3", "tabpfn_v2_wk"), "c3w": ("ridge_v3", "tabpfn_v2_wk"),
+            "c6w": ("ridge_v3", "xgb_v3", "xgb_v3_huber", "xgb_v3_shallow", "tabpfn_v2_wk")}
 COLS = ["game_id", "season", "week", "home_score", "away_score", "spread_line", "total_line", "home_spread_odds",
         "away_spread_odds", "over_odds", "under_odds", "margin", "total"]
 
@@ -35,7 +37,9 @@ def main() -> None:
                      pd.read_parquet(ROOT / "data/processed/rest_2026.parquet"),
                      pd.read_parquet(ROOT / "data/processed/tabpfn_2026.parquet")], ignore_index=True)
     new = new[new.season == 2026][["game_id", "season", "model_id", "pred_total", "pred_margin"]]
-    p = pd.concat([old, new], ignore_index=True).drop_duplicates(["game_id", "model_id"])
+    wk = [pd.read_parquet(f)[["game_id", "season", "model_id", "pred_total", "pred_margin"]]
+          for f in sorted((ROOT / "data/processed").glob("tabpfn_weekly_*.parquet"))]
+    p = pd.concat([old, new] + wk, ignore_index=True).drop_duplicates(["game_id", "model_id"])
     g = load_games(); g = g[g.season.isin(SEASONS) & g.home_score.notna()][["game_id", "season", "home_score", "away_score"]]
     raw = _read_raw(None)[["game_id", "spread_line", "total_line", "home_spread_odds", "away_spread_odds", "over_odds", "under_odds"]]
     base = g.merge(raw, on="game_id").dropna(subset=["spread_line", "total_line"])
@@ -43,7 +47,7 @@ def main() -> None:
     base["week"] = base.game_id.str.slice(5, 7).astype(int)
     assert 2025 not in set(base.season) and 2025 not in set(p.season)
     W = {k: x.set_index("game_id")[["pred_total", "pred_margin"]] for k, x in p.groupby("model_id")}
-    for k, parts in {**BL, **COMBOS}.items():
+    for k, parts in {**BL, **COMBOS, **COMBOS_W}.items():
         if all(x in W for x in parts):
             W[k] = sum(W[x] for x in parts) / len(parts)
     rows = []
@@ -68,7 +72,7 @@ def main() -> None:
     print(R[R.season == "all"].round(1).to_string(index=False))
     # which seasons each model covers
     ORDER = ["ridge_v3", "ridge_v3_int", "ridge_v2", "ridge_v1", "xgb_v3", "xgb_v3_huber", "xgb_v3_shallow", "xgb_v3_deep", "xgb_v2", "xgb_v1",
-             "blend_rx3", "blend_rx2", "blend_rxe3", "elo_v1", "kalman_gs_v1", "bayes_od_v1", "constant_v1", "tabpfn_v2", "c1", "c2", "c3", "c4", "c5", "c6"]
+             "blend_rx3", "blend_rx2", "blend_rxe3", "elo_v1", "kalman_gs_v1", "bayes_od_v1", "constant_v1", "tabpfn_v2", "c1", "c2", "c3", "c4", "c5", "c6", "tabpfn_v2_wk", "c1w", "c2w", "c3w", "c6w"]
     md = ["# Every model by season, 2021-2024 and 2026\n\n",
           "Descriptive (2026-12-10, requested by Will; experiment `20261210-by-year-01`). Bet = the model's side of the nflverse closing total or spread, "
           "1 unit at the nflverse price (-110 if missing), pushes refunded, no minimum edge; break-even win rate about 52.4%. "
@@ -85,9 +89,10 @@ def main() -> None:
             for s in SEASONS + ["p2124"]:
                 z = r[r.season == s]
                 cells.append("-" if z.empty else f"{int(z.w.iloc[0])}-{int(z.l.iloc[0])} ({z.roi.iloc[0]:+.1f}%)")
-            q = r[r.season == "p2124"].iloc[0]; a = r[r.season == "all"].iloc[0]
+            qq = r[r.season == "p2124"]; a = r[r.season == "all"].iloc[0]
             has26 = not r[r.season == 2026].empty
-            cells += [f"{q.lo:+.1f} to {q.hi:+.1f}", f"{int(a.w)}-{int(a.l)} ({a.roi:+.1f}%)" if has26 else "-", f"{a.lo:+.1f} to {a.hi:+.1f}" if has26 else "-"]
+            cells += [f"{qq.lo.iloc[0]:+.1f} to {qq.hi.iloc[0]:+.1f}" if len(qq) else "-",
+                      f"{int(a.w)}-{int(a.l)} ({a.roi:+.1f}%)" if has26 and len(qq) else "-", f"{a.lo:+.1f} to {a.hi:+.1f}" if has26 and len(qq) else "-"]
             md.append(f"| {m} | " + " | ".join(cells) + " |\n")
         md.append("\n")
     OUT.write_text("".join(md)); 
