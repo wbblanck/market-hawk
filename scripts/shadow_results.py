@@ -242,7 +242,8 @@ def race_html(rows: list[dict], stamp: str = "") -> str:
               + '</div>')
     base = ('<p class="fine">For reference, weeks 1-13 of 2026 on the nflverse closing lines (finished-games backtest, not part of this tracker): '
             'tabpfn_v2_wk 110-83 on over/unders and blend_rx3 97-89 on spreads.</p>')
-    games = f'<h3 style="font-family:var(--display);margin:6px 0 0">Tracked games</h3>{_upcoming_table([r for r in rows if not r['final']] + [r for r in reversed(rows) if r['final']])}'
+    ordered = [r for r in rows if not r["final"]] + [r for r in reversed(rows) if r["final"]]
+    games = f'<h3 style="font-family:var(--display);margin:6px 0 0">Tracked games</h3>{_upcoming_table(ordered)}'
     shadow = ('<details class="fin"><summary>All shadow-tracked models so far (monitoring only, read at season end)</summary>'
               f'<p class="fine">{n_final} games settled. Same rule for every row. Combination rows are equal-weight averages: c1 = ridge_v3 + xgb_v3 + tabpfn_v2, '
               'c2 = xgb_v3 + tabpfn_v2, c3 = ridge_v3 + tabpfn_v2, c4 = three xgb_v3 variants, c5 = c4 + ridge_v3, c6 = c5 + tabpfn_v2; a trailing w uses the weekly TabPFN. '
