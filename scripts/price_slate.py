@@ -186,9 +186,10 @@ def stadium_forecasts(upcoming: pd.DataFrame, db: str, weather_dir: str | None,
     """
     from nfl_market.data import nflweather
     from nfl_market.data.games import _read_raw
+    from nfl_market.data.stadiums import resolve_venues
     from nfl_market.data.weather import game_forecasts
 
-    sid = _read_raw(None).set_index("game_id")["stadium_id"]
+    sid = resolve_venues(_read_raw(None))
     fc = game_forecasts(upcoming, sid, weather_dir=weather_dir)
     if nflweather_dir is not None:
         nw = nflweather.game_flags(fc["game_id"], nflweather_dir)

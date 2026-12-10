@@ -3,8 +3,9 @@
 Five game-level columns; dome and retractable-roof games (and neutral fills) get the value in brackets:
 
 =============  =================================================================================  =====
-wx_outdoor     1 for outdoor stadiums (nflverse ``roof`` "outdoors"; blank roof at a stadium listed  [0]
-               in ``nfl_market.data.stadiums``)
+wx_outdoor     1 for outdoor stadiums (``nfl_market.data.stadiums.venue_kind``: nflverse ``roof``    [0]
+               "outdoors", or a stadium on the open-air list; a blank roof is settled by the stadium lists,
+               and a blank roof at a stadium on neither list is unknown: all five columns NaN)
 wx_wind        wind, mph                                                                          [0]
 wx_wind_10     max(wind - 10, 0)                                                                  [0]
 wx_cold        max(40 - temperature F, 0)                                                         [0]
@@ -33,7 +34,7 @@ import re
 import numpy as np
 import pandas as pd
 
-from nfl_market.data.stadiums import STADIUMS
+from nfl_market.data.stadiums import venue_kind
 
 WEATHER_COLUMNS: tuple[str, ...] = ("wx_outdoor", "wx_wind", "wx_wind_10", "wx_cold", "wx_precip")
 PRECIP = re.compile(r"rain|snow|shower|drizzle|sleet|flurr", re.I)
@@ -49,16 +50,19 @@ def precip_flag(text: pd.Series) -> pd.Series:
     return flag.astype(float).where(t.ne(""), np.nan)
 
 
-def _frame(index, outdoor, wind, temp, precip) -> pd.DataFrame:
+def _frame(index, outdoor, wind, temp, precip, unknown=None) -> pd.DataFrame:
     outdoor = np.asarray(outdoor, bool)
     wind, temp, precip = (np.asarray(x, float) for x in (wind, temp, precip))
-    return pd.DataFrame({
+    out = pd.DataFrame({
         "wx_outdoor": outdoor.astype(float),
         "wx_wind": np.where(outdoor, wind, 0.0),
         "wx_wind_10": np.where(outdoor, np.maximum(wind - 10, 0), 0.0),
         "wx_cold": np.where(outdoor, np.maximum(40 - temp, 0), 0.0),
         "wx_precip": np.where(outdoor, precip, 0.0),
     }, index=index)
+    if unknown is not None and np.any(unknown):
+        out.loc[np.asarray(unknown, bool)] = np.nan   # roof and stadium unknown: not assumed indoors
+    return out
 
 
 def recorded_table(raw_games: pd.DataFrame, weather_text: pd.DataFrame | None) -> pd.DataFrame:
@@ -68,10 +72,10 @@ def recorded_table(raw_games: pd.DataFrame, weather_text: pd.DataFrame | None) -
         g = g.merge(weather_text[["game_id", "weather"]].drop_duplicates("game_id"), on="game_id", how="left")
     else:
         g = g.assign(weather=np.nan)
-    roof = g["roof"].astype("string").str.lower()
-    outdoor = roof.eq("outdoors").fillna(False) | (roof.isna() & g["stadium_id"].isin(set(STADIUMS)))
-    return _frame(g["game_id"].to_numpy(), outdoor.to_numpy(), pd.to_numeric(g["wind"], errors="coerce"),
-                  pd.to_numeric(g["temp"], errors="coerce"), precip_flag(g["weather"]))
+    kind = pd.Series([venue_kind(s, r) for s, r in zip(g["stadium_id"], g["roof"])], index=g.index)
+    return _frame(g["game_id"].to_numpy(), kind.eq("outdoor").to_numpy(), pd.to_numeric(g["wind"], errors="coerce"),
+                  pd.to_numeric(g["temp"], errors="coerce"), precip_flag(g["weather"]),
+                  unknown=kind.eq("unknown").to_numpy())
 
 
 def forecast_table(forecasts: pd.DataFrame) -> pd.DataFrame:

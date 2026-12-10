@@ -3,8 +3,11 @@
 Source: Open-Meteo forecast API (free, no key; https://open-meteo.com, CC-BY 4.0), queried by stadium
 coordinates (``nfl_market.data.stadiums``). Only outdoor stadiums are looked up: nflverse ``roof`` is
 "dome", "retractable" (open/closed decided on game day) or "outdoors"; dome and retractable games are never
-blocked. A blank roof (seen for some 2026 games) counts as outdoor only if the stadium is in ``STADIUMS``,
-which lists outdoor stadiums only.
+blocked. ``stadiums.venue_kind`` decides: a venue in ``STADIUMS`` (open-air list) is outdoor whatever nflverse
+says (it labels Melbourne, Munich and Paris "dome"); a blank roof (seen for some live-season games) is outdoor at
+a ``STADIUMS`` venue, roofed at a ``ROOFED_STADIUMS`` venue, and *unknown* anywhere else. An unknown venue is
+reported as ``weather_unknown`` (the guard fails open, as for a missing forecast) and is not silently treated as
+indoors.
 
 The forecast for a game is averaged over the hours kickoff .. kickoff + 3 h (``FC_HOURS`` = 4 hourly values, about the whole game; 3 until
 2026-11-29, see docs/results/experiments/weather_guard_window.md):
@@ -32,7 +35,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from nfl_market.data.stadiums import STADIUMS
+from nfl_market.data.stadiums import STADIUMS, venue_kind
 
 FORECAST_API = "https://api.open-meteo.com/v1/forecast"
 HOURLY = ("wind_speed_10m", "temperature_2m", "precipitation")
@@ -94,12 +97,18 @@ def game_forecasts(games: pd.DataFrame, stadium_ids: pd.Series | dict, *, weathe
         roof = getattr(g, "roof", None)
         roof = "" if roof is None or pd.isna(roof) else str(roof).lower()
         s = sid.get(g.game_id)
-        # nflverse leaves roof blank for some live-season games: fall back to the outdoor stadium list
-        outdoor = roof == "outdoors" or (roof == "" and s in STADIUMS)
-        rec = {"game_id": g.game_id, "stadium_id": s, "outdoor": outdoor, "fc_wind_mph": np.nan,
+        # nflverse leaves roof blank for some live-season games: the stadium lists decide (see venue_kind)
+        kind = venue_kind(s, roof)
+        # unknown counts as possibly outdoor, so the NFLWeather flag can still apply (it needs outdoor)
+        rec = {"game_id": g.game_id, "stadium_id": s, "outdoor": kind != "roofed", "fc_wind_mph": np.nan,
                "fc_temp_f": np.nan, "fc_precip_mm": np.nan, "bad_weather": False, "weather_unknown": False,
                "weather_note": ""}
-        if not rec["outdoor"]:
+        if kind == "roofed":
+            rows.append(rec)
+            continue
+        if kind == "unknown":
+            rec.update(weather_unknown=True,
+                       weather_note=f"roof and stadium unknown for stadium {s}: no weather check, not assumed indoors")
             rows.append(rec)
             continue
         if s not in STADIUMS:

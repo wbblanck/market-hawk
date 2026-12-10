@@ -46,3 +46,14 @@ def test_reduce_weather_keeps_every_game():
     w = reduce_weather(pbp, 2000).set_index("game_id")
     assert w.loc["g1", "weather"].startswith("Rain") and pd.isna(w.loc["g2", "weather"])
     assert set(w["season"]) == {2000}
+
+
+def test_recorded_table_unknown_venue_is_nan_not_indoor():
+    raw = pd.DataFrame({"game_id": ["a", "b", "c", "d"], "roof": [None, None, "dome", None],
+                        "stadium_id": ["NEW00", "HOU00", "MEL00", "GNB00"],
+                        "temp": [50.0] * 4, "wind": [5.0] * 4})
+    r = recorded_table(raw, None)
+    assert r.loc["a"].isna().all()                                   # blank roof, stadium on neither list
+    assert r.loc["b"].tolist() == [0.0] * 5                          # blank roof at a known retractable roof: indoors
+    assert r.loc["c", "wx_outdoor"] == 1.0 and r.loc["c", "wx_wind"] == 5.0   # Melbourne: open-air despite "dome"
+    assert r.loc["d", "wx_outdoor"] == 1.0
