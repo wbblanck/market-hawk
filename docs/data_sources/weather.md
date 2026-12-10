@@ -1,7 +1,28 @@
 # Weather (Open-Meteo)
 
 Source: [Open-Meteo](https://open-meteo.com) (free, no API key, CC-BY 4.0; non-commercial use). Stadium
-coordinates: `src/nfl_market/data/stadiums.py` (outdoor stadiums only, keyed by nflverse `stadium_id`).
+coordinates: `src/nfl_market/data/stadiums.py` (open-air stadiums, keyed by nflverse `stadium_id`).
+
+## Which games get a weather check
+
+`stadiums.venue_kind(stadium_id, roof)` sorts every game into outdoor, roofed or unknown:
+
+* **outdoor**: the venue is in `STADIUMS` (this wins over the nflverse roof label), or nflverse says `outdoors`.
+* **roofed** (skipped, never blocked, no weather input): nflverse says dome / closed / open (retractable), or the
+  roof is blank and the venue is in `ROOFED_STADIUMS`. Retractable roofs stay skipped on purpose: the roof is
+  decided on game day.
+* **unknown**: roof blank and the venue is on neither list. Reported as `weather_unknown` (picks refresh prints
+  `weather <game_id>: roof and stadium unknown ...`), the guard fails open, and the model's weather inputs are NaN
+  (median-imputed), not zero. Before 2026-12-10 such a game was silently treated as indoors.
+
+International venues (2026-12-10 check of nflverse `games.csv` 2018-2026): Melbourne (`MEL00`), Munich (`MUN01`),
+Paris (`PAR00`) and Rio (`RIO00`) had no entry, and nflverse labels the first three "dome" and Rio "open" although
+their pitches are open to the sky, so they are now on the outdoor list. Madrid (`MAD01`, retractable) is on the roofed
+list. Dublin (Croke Park) and Berlin (Olympiastadion) were 2025 games that nflverse stores under the home team's
+stadium (PIT00, IND00); as 2025 is a locked holdout those rows are untouched, but `DUB00` / `BER00` coordinates are
+in place and `resolve_venue` maps a game by stadium name when nflverse puts the wrong id on it (2026 week 5 PHI at
+JAX, played at Tottenham, is `JAX00` in nflverse). NFLWeather has pages for these games under the nflverse home
+team's URL and shows the real venue (checked: Munich and Madrid, 2026).
 
 ## Live: ridge_v3 (default model since 2026-11-29)
 

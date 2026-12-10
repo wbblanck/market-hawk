@@ -54,3 +54,11 @@ def test_combine_either_source_blocks(tmp_path):
     assert out.loc["B", "bad_weather"] and out.loc["B", "weather_note"] == "om"           # only Open-Meteo
     assert not out.loc["C", "bad_weather"] and out.loc["C", "weather_unknown"]            # no page: unchanged
     assert not out.loc["D", "bad_weather"]                                                 # dome never blocked
+
+
+def test_international_game_page_parses():
+    # Munich game (2026 week 10): the page for NE at DET (nflverse home team) shows the real venue, Allianz Arena
+    fix = Path(__file__).parent / "fixtures" / "nflweather_ne_det_munich_2026wk10.md"
+    assert nw.game_url(2026, 10, "NE", "DET").endswith("/week-10/patriots-at-lions")
+    r = nw.summarize("2026_10_NE_DET", fix.read_text())
+    assert not r["nw_bad_weather"] and r["nw_precip_prob"] == 2 and r["nw_gust_mph"] == 7 and r["nw_wind_mph"] == 3.25

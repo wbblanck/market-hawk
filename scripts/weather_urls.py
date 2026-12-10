@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import pandas as pd
 
 from nfl_market.data.games import _read_raw, load_games
-from nfl_market.data.stadiums import STADIUMS
+from nfl_market.data.stadiums import STADIUMS, resolve_venues, venue_kind
 from nfl_market.data.nflweather import game_url
 from nfl_market.data.weather import forecast_url
 
@@ -36,10 +36,10 @@ def main(argv=None) -> int:
     as_of = as_of.tz_localize("UTC") if as_of.tzinfo is None else as_of.tz_convert("UTC")
     g = load_games()
     g = g[(g.kickoff_utc > as_of) & (g.kickoff_utc <= as_of + pd.Timedelta(days=args.days)) & g.home_score.isna()]
-    sid = _read_raw(None).set_index("game_id")["stadium_id"]
-    roof = g.roof.astype("string").str.lower()
-    # blank roof (some live-season games) counts as outdoor at a stadium in the outdoor list, as in game_forecasts
-    g = g[roof.eq("outdoors").fillna(False) | (roof.isna() & sid.reindex(g.game_id).isin(set(STADIUMS)).to_numpy())]
+    sid = resolve_venues(_read_raw(None))
+    # same rule as game_forecasts: every game that is not known to be roofed (unknown venues are listed too)
+    kind = [venue_kind(sid.get(gid), r) for gid, r in zip(g.game_id, g.roof)]
+    g = g[[k != "roofed" for k in kind]]
     if args.nflweather:
         for r in g.sort_values("kickoff_utc").itertuples(index=False):
             print(f"{r.game_id}\t{game_url(r.season, r.week, r.away_team, r.home_team)}")
