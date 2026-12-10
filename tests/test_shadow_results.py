@@ -62,3 +62,11 @@ def test_race_html_empty_and_filled():
     rows = [_row({sr.TOTAL_MODEL: dict(margin=2.0, total=46.0), sr.SPREAD_MODEL: dict(margin=2.0, total=46.0)}, final=(20, 24))]
     h = sr.race_html(rows, "Updated now.")
     assert sr.RACE_START in h and sr.RACE_END in h and "Over/under: tabpfn_v2_wk" in h and "1-0-0" in h
+
+
+def test_baseline_covers_every_model_and_shows_in_the_table():
+    b = sr.baseline()
+    assert all((m, "spread") in b for m in sr.ORDER) and sum(1 for m in sr.ORDER if (m, "total") in b) >= 28
+    assert b[(sr.TOTAL_MODEL, "total")]["w"] == 110 and b[(sr.TOTAL_MODEL, "total")]["l"] == 83
+    h = sr.race_html([], "Updated now.")
+    assert "110-83" in h and "wk 1-13" in h
