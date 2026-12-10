@@ -19,10 +19,10 @@ points from the market total (blend bets and ridge_v3 control bets, separately).
 **When to read.** Once, after the final game of week 18. If fewer than 150 games are tracked, the test continues into
 2027 and is read once after week 18 of 2027. Interim numbers on the picks page are monitoring only.
 
-**Power, stated up front.** The per-game standard deviation of the paired miss difference is about 0.8 points, so with
-about 60 games in 2026 the standard error is about 0.1 and the backtest's 0.024 gap cannot be confirmed or rejected.
-This test can only catch a large failure (for example the blend being 0.2 or more worse) or a large gain. It does not
-settle whether to adopt the blend.
+**Power, stated up front.** In the 2015-2024 walk-forward (2,743 games) the per-game standard deviation of the paired
+miss difference (blend minus ridge_v3) is 0.90 points, so the standard error is 0.12 with 60 games and 0.06 with 200.
+The backtest's 0.024 gap therefore cannot be confirmed or rejected with weeks 15-18 alone. This test can only catch a
+large failure or a large gain. It does not settle whether to adopt the blend.
 
 **Decision rule.** Do not switch totals to the blend on forward data unless the 95% interval of
 (blend miss minus ridge_v3 miss) is below 0 at the read. Will may still choose to adopt it on the backtest evidence;
