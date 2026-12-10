@@ -473,5 +473,17 @@ decision rule:     none. Descriptive only. 193 games give a standard error of ab
 holdout:           2025 and later holdout rows not read. 2026 is forward-only data; these games were not used for choosing
                    or tuning any model.
 code/command:      scripts/experiments/blend_2026_backfill.py
-status:            planned
+status:            completed 2026-12-10
+results:           193 final games, weeks 1-13. Average miss on the total: blend 11.141, xgb_v3 11.121, ridge_v3 11.251,
+                   nflverse close 10.516. Blend minus ridge_v3 -0.110 [95% -0.264, +0.022] (bootstrap by week), better in
+                   10 of 13 weeks; xgb_v3 minus ridge_v3 -0.130 [-0.363, +0.079]. Both models are behind the close
+                   (ridge_v3 +0.735 [+0.322, +1.129], blend +0.625 [+0.238, +0.972]). Paper totals at nflverse closing
+                   prices, all games: ridge_v3 91-102, -19.00u (-9.8%); blend 88-105, -24.74u (-12.8%). At 1+ point:
+                   ridge_v3 70-77, -13.12u; blend 67-78, -16.77u. At 2+ points: ridge_v3 48-61, -17.19u; blend 52-58, -10.46u.
+                   Paired SD of the miss difference was 1.06 here (0.90 in the 2015-24 backtest), so the standard error is
+                   about 0.076, not the 0.065 written in the plan.
+decision:          none (descriptive). Direction agrees with the 2015-24 backtest on accuracy; the betting results show
+                   no edge for either model. ridge_v3 stays the picks model.
+holdout:           2025 not read. No parameter was changed after seeing the results.
+report:            docs/results/blend_2026_backfill.md; analysis script scripts/experiments/blend_2026_backfill_report.py
 ```

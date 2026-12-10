@@ -29,4 +29,3 @@ for m in ['ridge','blend']:
         pr=np.where(out>0,b.payout(price),np.where(out<0,-1.0,0.0))[ok.to_numpy()]
         wl=out[ok]; rows.append((m,thr,int(ok.sum()),int((wl>0).sum()),int((wl<0).sum()),int((wl==0).sum()),round(pr.sum(),2),round(100*pr.mean(),1)))
 print(pd.DataFrame(rows,columns=['model','min_edge','bets','w','l','p','units','roi%']).to_string(index=False))
-d.to_pickle('/tmp/d2026.pkl')
