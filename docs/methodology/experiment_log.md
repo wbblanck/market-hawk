@@ -557,3 +557,22 @@ caveat stated up front: the four components were picked because they did well on
 code/command:      scripts/experiments/learned_weights.py
 status:            registered before scoring
 ```
+
+```
+experiment_id:     20261210-learned-weights-01 (results)
+status:            completed 2026-12-10
+results:           2018-2024, 1,942 games, total MAE vs ridge_v3 (10.57): WS -0.012 (99% [-0.045, +0.020], 5/7 seasons),
+                   WW -0.010 (99% [-0.045, +0.025], 5/7), WR -0.011 (99% [-0.049, +0.026], 5/7). Candidate minus EQ: +0.010, +0.011,
+                   +0.010 (95% intervals include zero; learned weights better than equal weights in only 1 of 7 seasons).
+                   Side win rate: ridge_v3 51.0, EQ 52.2, WS 51.7, WR 51.8, WW 51.8; profit per bet -1.2%, +1.0%, +0.1%, +0.4%, +0.2%,
+                   all 95% ranges include zero. Learned weights drop xgb_v3 entirely (near-duplicate of the other xgb variants)
+                   and drift toward xgb_v3_shallow over time.
+decision:          discard WS, WW, WR; learning the weights adds nothing over equal weights. Report docs/results/learned_weights.md.
+amendment:         added after run 1 at Will's request ("we can't use tabpfn?"): same test with tabpfn_v2 as a fifth component
+                   (TabPFN predictions exist for all of 2015-2024; the earlier reason for leaving it out, shorter history, was wrong).
+                   Post hoc, descriptive. WS -0.020 (99% [-0.085, +0.044]), WW -0.019, WR -0.025 (99% [-0.086, +0.033]); vs EQ
+                   +0.009, +0.010, +0.004 (better in 1-2 of 7 seasons). Equal weights of five: miss 10.54, side win 52.6%, profit
+                   +1.8% (95% [-2.3, +5.9]), -0.028 vs ridge_v3 (99% [-0.099, +0.046], 6/7 seasons). Learned: win 51.3-51.4%,
+                   profit -0.5% to -0.8%. Report docs/results/learned_weights_with_tabpfn.md.
+holdout:           2025 not read.
+```
