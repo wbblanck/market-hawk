@@ -533,3 +533,27 @@ results:           total MAE (ridge_v3 10.44): c6 10.40 (-0.037, 95% [-0.096, +0
                    Spreads: every combination -3.7% to -5.3% per bet.
 decision:          none (the keep rule already failed on 2015-2024). Report: docs/results/combos_vs_line_2021_2024.md
 ```
+
+```
+experiment_id:     20261210-learned-weights-01
+date:              2026-12-10, requested by Will ("what if we change the weight, can we keep calibrating?")
+hypothesis:        weights learned only from earlier games beat equal weights and ridge_v3 on over/under (total) accuracy
+data charter:      step-3 walk-forward predictions plus the 2026-12-09 variants (same files as 20261210-combos-01); TabPFN is left out
+                   (fit once per season, shorter history). Scored seasons 2018-2024 (2015-2017 are the first training years). 2025 not read.
+components:        ridge_v3, xgb_v3, xgb_v3_huber, xgb_v3_shallow (total predictions). Fixed here, no others.
+candidates:        (all weights non-negative and sum to 1, fit by least squares on actual total; no intercept)
+                   WS = refit once per season on every game of earlier seasons
+                   WW = refit before every week on every earlier game (earlier weeks of the same season included), i.e. "keep calibrating"
+                   WR = refit once per season on the previous 3 seasons only
+references:        EQ = equal weights on the same four (this is combo c5), ridge_v3, closing line
+primary metric:    total MAE, candidate minus ridge_v3, paired by game, bootstrap by season-week (2000 draws).
+                   Second primary: candidate minus EQ (does learning the weights add anything over equal weights).
+                   Secondary: gap to closing line, side win rate and profit per bet at nflverse closing price; weights over time.
+decision rule:     keep only if the 99% interval (three candidates) of candidate minus ridge_v3 total MAE is below 0, better in
+                   at least 5 of 7 seasons, and margin MAE not worse. Learning weights is only said to "add something" if the
+                   95% interval of candidate minus EQ is below 0. Anything else is discard. Everything beyond the rule is descriptive.
+caveat stated up front: the four components were picked because they did well on these games, so all rows share that optimism;
+                   the weights themselves use no future games.
+code/command:      scripts/experiments/learned_weights.py
+status:            registered before scoring
+```
