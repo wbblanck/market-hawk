@@ -70,3 +70,13 @@ def test_baseline_covers_every_model_and_shows_in_the_table():
     assert b[(sr.TOTAL_MODEL, "total")]["w"] == 110 and b[(sr.TOTAL_MODEL, "total")]["l"] == 83
     h = sr.race_html([], "Updated now.")
     assert "110-83" in h and "wk 1-13" in h
+
+
+def test_model_scorecard_section_lists_every_tracked_model():
+    import picks_theme
+
+    csv = (Path(__file__).resolve().parents[1] / "docs" / "results" / "model_scorecard.csv").read_text()
+    h = picks_theme.model_scorecard_html(csv)
+    for m in sr.ORDER:
+        assert f">{m}<" in h
+    assert "How the models compare" in h and "52.4%" in h
