@@ -402,3 +402,240 @@ holdout access:    none
 decision:          verdict of 20261130-repeat-signal-01 stands; no adaptive model. Reference reading: Will's quant
                    list (Labbe ch. 8, Sarkka 6.1, Bayes Rules ch. 15, Palomar 3.6).
 ```
+
+```
+experiment_id:     20261209-totals-models-01
+created_at_utc:    2026-12-09T20:45:00Z
+operator:          Claude (requested by Will)
+hypothesis:        Will asked why the default totals model (ridge_v3) is not xgb_v2, whose pooled total MAE is 0.017
+                   lower than ridge_v2's, and asked for every sensible variant to be tried. H1: a tree model that also
+                   sees the weather columns (xgb_v3) or an equal-weight blend with ridge_v3 has lower total MAE than
+                   ridge_v3. Direction: lower. Margin and win log loss are secondary and must not get worse.
+target/grain/T:    game total (primary), home margin and P(home win) (secondary); one row per game; T = kickoff - 24h
+data:              nflverse games.csv; nflverse_ext panels (EPA, injuries, game_weather); step-3 OOF predictions of
+                   the production models; recorded weather for test rows (optimistic for every weather model alike,
+                   so the comparison between weather models is fair; see weather_forecast_backtest.md for forecasts)
+features:          ridge_v3 / xgb_v2 sets plus wx_outdoor, wx_wind, wx_wind_10, wx_cold, wx_precip
+charter:           season_wf_weekly_v1, test seasons 2015-2024, 2025 never read; clean seasons 2015, 2022-2024
+candidates (all fixed here, before the first scored run; nothing is tuned on results):
+                   xgb_v3          xgb_v2 settings + weather columns
+                   xgb_v3_shallow  depth 2, 200 trees, lr 0.03, other settings as xgb_v3
+                   xgb_v3_deep     depth 4, 300 trees, lr 0.02, other settings as xgb_v3
+                   xgb_v3_huber    xgb_v3 with objective reg:pseudohubererror, huber_slope 10
+                   ridge_v3_int    ridge_v3 + wx_wind_10 x (home+away pass EPA), wx_precip x (home+away offence EPA),
+                                   wx_cold x (home+away offence EPA)
+                   blend_rx3       equal weights ridge_v3 + xgb_v3
+                   blend_rx2       equal weights ridge_v3 + xgb_v2
+                   blend_rxe3      equal weights ridge_v3 + xgb_v3 + elo_v1 (total components of stack_v2, weather added)
+                   Not run (reason): LightGBM and CatBoost (lgbm lost to xgb on totals in the 2026-11-25 run), neural
+                   nets and BART (skipped by Will 2026-11-26), fitted stack weights (stack_v2 already reported).
+primary metric:    pooled total MAE; paired game-clustered bootstrap (clusters = season-week, B=2000) of candidate minus
+                   ridge_v3, also versus xgb_v2
+success rule:      keep only if the 99% interval (nine comparisons, so stricter than 95%) of candidate minus ridge_v3
+                   total MAE is below 0 and the candidate is better in at least 7 of 10 seasons; margin MAE and win log
+                   loss CIs must not be above 0. Anything else is discard or follow-up. Results are descriptive
+                   (post-hoc labelled) beyond this rule.
+baselines:         ridge_v3 (default), xgb_v2, ridge_v2, elo_v1, nflverse closing line (benchmark only)
+code/env/command:  scripts/experiments/totals_models_compare.py run <model> (one process per model), then
+                   scripts/experiments/totals_models_compare.py report
+status:            completed 2026-12-09
+results:           pooled total MAE (ridge_v3 10.631): xgb_v3 10.626, xgb_v3_shallow 10.619, xgb_v3_deep 10.686,
+                   xgb_v3_huber 10.612, ridge_v3_int 10.626, blend_rx3 10.607, blend_rx2 10.618, blend_rxe3 10.654
+                   (xgb_v2 10.661, ridge_v2 10.678). Best paired diff vs ridge_v3: blend_rx3 -0.024 [-0.056, +0.006],
+                   99% [-0.066, +0.014], 6/10 seasons. Full table: docs/results/model_comparison.md
+decision:          discard all eight candidates (keep rule not met); ridge_v3 stays the default
+deviation:         xgb_v3_huber diverged (predicted totals ~720) with the xgboost default base_score, so base_score
+                   was set to 45.0 (total) and 2.0 (margin) for that model only. Nothing else about the plan changed.
+holdout:           2025 and 2026 not read
+note:              an earlier run (weather_forecast_backtest.md) had already scored xgb_wx on 2019-24; this run covers
+                   2015-24 and adds the other variants
+```
+
+```
+experiment_id:     20261210-blend-2026-backfill-01
+date:              2026-12-10 (plan written before the first scored run)
+question:          On the 2026 games already played, is the equal-weight ridge_v3 + xgb_v3 blend a better totals
+                   model than ridge_v3, and is it better as a paper bettor at the closing prices?
+why:               Will (2026-12-10) asked for a tracked blend; weeks before the tracker starts can be rebuilt because
+                   the Open-Meteo Previous Runs archive covers 2026 (checked for Buffalo 2026-09-10 and 2026-11-20..12-09;
+                   all 23 outdoor stadiums fetched in full) and nflverse has closing totals and prices for all of them.
+data:              2026 games weeks 1-13 that are final (193). Models trained walk-forward by week on 1999-2024 plus
+                   completed 2026 games (production behaviour; 2025 excluded as the holdout). Test rows use the archived
+                   day-ahead jma_gsm forecast over kickoff .. +3 h (4 hours), as in production; training rows use
+                   recorded weather. Un-anchored predictions, compared with the nflverse closing total.
+candidates:        ridge_v3, xgb_v3, blend_rx3 = mean(ridge_v3, xgb_v3). Nothing tuned.
+primary metric:    average absolute miss on the total, blend minus ridge_v3, paired by game, bootstrap by week.
+secondary:         1-unit paper totals at the nflverse closing over/under price on the model's side when the model is
+                   >= 1 point from the closing total (blend and ridge_v3 separately), and on every game.
+decision rule:     none. Descriptive only. 193 games give a standard error of about 0.065 on the paired miss
+                   difference, so a gap of 0.024 cannot be resolved; this is a sanity check on out-of-sample 2026 data,
+                   not a basis for adoption. Not pooled with the forward tracker (separate data, same models).
+holdout:           2025 and later holdout rows not read. 2026 is forward-only data; these games were not used for choosing
+                   or tuning any model.
+code/command:      scripts/experiments/blend_2026_backfill.py
+status:            completed 2026-12-10
+results:           193 final games, weeks 1-13. Average miss on the total: blend 11.141, xgb_v3 11.121, ridge_v3 11.251,
+                   nflverse close 10.516. Blend minus ridge_v3 -0.110 [95% -0.264, +0.022] (bootstrap by week), better in
+                   10 of 13 weeks; xgb_v3 minus ridge_v3 -0.130 [-0.363, +0.079]. Both models are behind the close
+                   (ridge_v3 +0.735 [+0.322, +1.129], blend +0.625 [+0.238, +0.972]). Paper totals at nflverse closing
+                   prices, all games: ridge_v3 91-102, -19.00u (-9.8%); blend 88-105, -24.74u (-12.8%). At 1+ point:
+                   ridge_v3 70-77, -13.12u; blend 67-78, -16.77u. At 2+ points: ridge_v3 48-61, -17.19u; blend 52-58, -10.46u.
+                   Paired SD of the miss difference was 1.06 here (0.90 in the 2015-24 backtest), so the standard error is
+                   about 0.076, not the 0.065 written in the plan.
+decision:          none (descriptive). Direction agrees with the 2015-24 backtest on accuracy; the betting results show
+                   no edge for either model. ridge_v3 stays the picks model.
+holdout:           2025 not read. No parameter was changed after seeing the results.
+report:            docs/results/blend_2026_backfill.md; analysis script scripts/experiments/blend_2026_backfill_report.py
+```
+
+```
+experiment_id:     20261210-combos-01
+date:              2026-12-10 (list frozen before any combination was scored)
+question:          Does any other equal-weight combination of the best single models beat ridge_v3 and the existing
+                   blend_rx3 on the 2015-2024 totals, and does it get closer to or profit against the closing line?
+data/charter:      same 2,743 games as the 20261209 experiment; step-3 walk-forward predictions plus the 2026-12-09
+                   variants; TabPFN v2 from PR 25 (fit once per season, not weekly, flagged in every table). 2025 not read.
+combinations:      (all equal weights, fixed here; no others will be scored or reported as candidates)
+                   c1 = ridge_v3 + xgb_v3 + tabpfn_v2
+                   c2 = xgb_v3 + tabpfn_v2
+                   c3 = ridge_v3 + tabpfn_v2
+                   c4 = xgb_v3 + xgb_v3_huber + xgb_v3_shallow
+                   c5 = ridge_v3 + xgb_v3 + xgb_v3_huber + xgb_v3_shallow
+                   c6 = ridge_v3 + xgb_v3 + xgb_v3_huber + xgb_v3_shallow + tabpfn_v2
+primary metric:    total MAE, candidate minus ridge_v3, paired by game, bootstrap by season-week (2000 draws);
+                   also minus blend_rx3. Secondary: gap to the closing line, side win rate and profit per bet at
+                   the nflverse closing price.
+decision rule:     same as 20261209-totals-models-01: keep only if the 99% interval (six combinations) of candidate minus
+                   ridge_v3 total MAE is below 0, better in 7 of 10 seasons, margin MAE and win log loss not worse.
+                   Anything else is discard. Results beyond the rule are descriptive.
+caveat stated up front: the components were chosen because they scored well on these same games, so any combination of
+                   them is optimistic; the list is small (six) and fixed to limit that, not to remove it.
+code/command:      scripts/experiments/combos_vs_line.py
+status:            completed 2026-12-10
+results:           total MAE vs ridge_v3 (10.631): c1 10.59 (-0.042, 95% [-0.080, -0.005], 99% [-0.088, +0.010], 7/10 seasons),
+                   c6 -0.043 (99% upper +0.014, 8/10), c3 -0.037 (99% upper +0.011, 9/10), c2 -0.040, c5 -0.031, c4 -0.019.
+                   No combination's 99% interval is below zero, so none meets the rule; win log loss was not computed
+                   because the first condition already fails. Gap to the closing line 0.14-0.17 for all six (ridge_v3 0.19,
+                   blend_rx3 0.16). Side win rate 50.6-51.9%, profit per bet -1.8% to +0.6%, every 95% range includes zero.
+decision:          discard all six; ridge_v3 stays the picks model; blend_rx3 stays tracked. Report:
+                   docs/results/combos_vs_line.md.
+holdout:           2025 not read.
+```
+
+```
+experiment_id:     20261210-combos-01 (addendum: 2021-2024 re-slice)
+date:              2026-12-10, requested by Will after the 2015-2024 results; post-hoc, descriptive only
+what:              the same six combinations on 2021-2024 only (1,126 games, 4 seasons); no combination added or changed
+results:           total MAE (ridge_v3 10.44): c6 10.40 (-0.037, 95% [-0.096, +0.024], 4/4 seasons), c5 -0.035, c4 -0.031,
+                   c1 -0.024, c2 -0.018, c3 -0.009; every 95% interval includes zero. Versus blend_rx3: all within +/-0.015.
+                   Side win rate 51.0-52.8%, profit per bet: c2 +1.5%, c4 +1.0%, c6 +0.6%, c5 +0.5%, c1 +0.1%, c3 -1.9%
+                   (ridge_v3 -3.3%, xgb_v3 +1.1%); every 95% range runs from about -4% / -8% to +6% and includes zero.
+                   Spreads: every combination -3.7% to -5.3% per bet.
+decision:          none (the keep rule already failed on 2015-2024). Report: docs/results/combos_vs_line_2021_2024.md
+```
+
+```
+experiment_id:     20261210-learned-weights-01
+date:              2026-12-10, requested by Will ("what if we change the weight, can we keep calibrating?")
+hypothesis:        weights learned only from earlier games beat equal weights and ridge_v3 on over/under (total) accuracy
+data charter:      step-3 walk-forward predictions plus the 2026-12-09 variants (same files as 20261210-combos-01); TabPFN is left out
+                   (fit once per season, shorter history). Scored seasons 2018-2024 (2015-2017 are the first training years). 2025 not read.
+components:        ridge_v3, xgb_v3, xgb_v3_huber, xgb_v3_shallow (total predictions). Fixed here, no others.
+candidates:        (all weights non-negative and sum to 1, fit by least squares on actual total; no intercept)
+                   WS = refit once per season on every game of earlier seasons
+                   WW = refit before every week on every earlier game (earlier weeks of the same season included), i.e. "keep calibrating"
+                   WR = refit once per season on the previous 3 seasons only
+references:        EQ = equal weights on the same four (this is combo c5), ridge_v3, closing line
+primary metric:    total MAE, candidate minus ridge_v3, paired by game, bootstrap by season-week (2000 draws).
+                   Second primary: candidate minus EQ (does learning the weights add anything over equal weights).
+                   Secondary: gap to closing line, side win rate and profit per bet at nflverse closing price; weights over time.
+decision rule:     keep only if the 99% interval (three candidates) of candidate minus ridge_v3 total MAE is below 0, better in
+                   at least 5 of 7 seasons, and margin MAE not worse. Learning weights is only said to "add something" if the
+                   95% interval of candidate minus EQ is below 0. Anything else is discard. Everything beyond the rule is descriptive.
+caveat stated up front: the four components were picked because they did well on these games, so all rows share that optimism;
+                   the weights themselves use no future games.
+code/command:      scripts/experiments/learned_weights.py
+status:            registered before scoring
+```
+
+```
+experiment_id:     20261210-learned-weights-01 (results)
+status:            completed 2026-12-10
+results:           2018-2024, 1,942 games, total MAE vs ridge_v3 (10.57): WS -0.012 (99% [-0.045, +0.020], 5/7 seasons),
+                   WW -0.010 (99% [-0.045, +0.025], 5/7), WR -0.011 (99% [-0.049, +0.026], 5/7). Candidate minus EQ: +0.010, +0.011,
+                   +0.010 (95% intervals include zero; learned weights better than equal weights in only 1 of 7 seasons).
+                   Side win rate: ridge_v3 51.0, EQ 52.2, WS 51.7, WR 51.8, WW 51.8; profit per bet -1.2%, +1.0%, +0.1%, +0.4%, +0.2%,
+                   all 95% ranges include zero. Learned weights drop xgb_v3 entirely (near-duplicate of the other xgb variants)
+                   and drift toward xgb_v3_shallow over time.
+decision:          discard WS, WW, WR; learning the weights adds nothing over equal weights. Report docs/results/learned_weights.md.
+amendment:         added after run 1 at Will's request ("we can't use tabpfn?"): same test with tabpfn_v2 as a fifth component
+                   (TabPFN predictions exist for all of 2015-2024; the earlier reason for leaving it out, shorter history, was wrong).
+                   Post hoc, descriptive. WS -0.020 (99% [-0.085, +0.044]), WW -0.019, WR -0.025 (99% [-0.086, +0.033]); vs EQ
+                   +0.009, +0.010, +0.004 (better in 1-2 of 7 seasons). Equal weights of five: miss 10.54, side win 52.6%, profit
+                   +1.8% (95% [-2.3, +5.9]), -0.028 vs ridge_v3 (99% [-0.099, +0.046], 6/7 seasons). Learned: win 51.3-51.4%,
+                   profit -0.5% to -0.8%. Report docs/results/learned_weights_with_tabpfn.md.
+holdout:           2025 not read.
+```
+
+```
+experiment_id:     20261210-top5-2026-01
+date:              2026-12-10, requested by Will ("top 5 total and spread variants vs the top 5 we have right now, win/loss and ROI for 2026 so far")
+reading chosen:    "new" = the five best new variants from today's tests; "current" = the five best registered models. Chosen from the
+                   2015-2024 ranking (docs/results/model_comparison.md), fixed before any 2026 score of these models was read:
+                   totals new: blend_rx3, xgb_v3_huber, blend_rx2, xgb_v3_shallow, ridge_v3_int; current: ridge_v3, xgb_v2, ridge_v2, xgb_v1, ridge_v1
+                   spreads new: blend_rx2, blend_rxe3, blend_rx3, ridge_v3_int, xgb_v3_huber; current: ridge_v2, ridge_v3, xgb_v2, ridge_v1, kalman_gs_v1
+                   TabPFN is excluded (fit once a season, needs a CI run; it has no 2026 predictions).
+data charter:      2026 weeks 1-13 finished games; walk-forward by week; forecast weather (archived day-ahead Open-Meteo) for weather models;
+                   bets at nflverse closing line and price, no minimum edge.
+decision rule:     none; descriptive only. ~190 games means every ROI range is wide, so no model is adopted or dropped from this.
+code/command:      scripts/experiments/top5_2026_run.py then top5_2026_report.py
+status:            registered before scoring
+holdout:           2025 not read.
+```
+
+```
+experiment_id:     20261210-top5-2026-01 (addendum: sets re-ranked on 2021-2024)
+date:              2026-12-10, requested by Will ("2021-2024 backtest ranking sets") after seeing the 2015-2024-ranked version
+sets (fixed from the 2021-2024 walk-forward MAE before the second scoring; same pools as before):
+                   totals new: xgb_v3_huber, blend_rx3, ridge_v3_int, xgb_v3, xgb_v3_shallow; current: ridge_v3, ridge_v2, xgb_v2, xgb_v1, ridge_v1
+                   spreads new: xgb_v3_shallow, blend_rx3, blend_rx2, xgb_v3_huber, xgb_v3; current: ridge_v2, xgb_v2, ridge_v3, ridge_v1, xgb_v1
+caveat:            the 2026 results of the first version had already been read, so this second set is a re-slice, not an independent
+                   pre-registration. Descriptive only; no decision rule.
+code/command:      python scripts/experiments/top5_2026_report.py 2021
+status:            registered before scoring
+holdout:           2025 not read.
+```
+
+```
+experiment_id:     20261210-by-year-01
+date:              2026-12-10, requested by Will ("break down each of the models and variants year by year from 2021 to 2026, yearly results and a total")
+what:              W-L-P and ROI per model per season for totals and spreads, seasons 2021-2024 and 2026 (weeks 1-13), plus the pooled total.
+                   2025 is the locked holdout and is NOT read; the table skips it and says so.
+models:            every single model and blend from the comparison (blends are equal-weight means); TabPFN rows exist for 2021-2024 only
+                   (no 2026 predictions); models without 2026 predictions (bayes_od_v1, constant_v1, xgb_v3_deep) show 2021-2024 only.
+bets:              side of the nflverse closing total/spread, 1 unit at the nflverse price (-110 if missing), pushes refunded, no minimum edge.
+decision rule:     none; descriptive only.
+code/command:      python scripts/experiments/by_year_table.py
+status:            registered before scoring
+```
+
+```
+experiment_id:     20261210-by-year-01 (addendum: 2026 for the models that had none)
+date:              2026-12-10, requested by Will ("backtest c2, blend_rx2, c4, c5, c6 on 2026 for totals and spread closing lines, plus any others not tested on 2026")
+what:              2026 weeks 1-13 predictions added for xgb_v3_deep, bayes_od_v1, constant_v1 (weekly walk-forward, scripts/experiments/rest_2026_run.py)
+                   and tabpfn_v2 (one fit on 2017-2024, 4 estimators, ridge_v3 features, forecast weather for test rows, scripts/experiments/tabpfn_2026_run.py;
+                   2025 not read; not refit weekly, so it never sees 2026 results). c1, c2, c3, c6 are the equal-weight means from the combos experiment.
+decision rule:     none; descriptive only. Same bets as before (nflverse closing line and price, no minimum edge).
+status:            completed 2026-12-10 (results in docs/results/by_year_table.md)
+```
+
+```
+experiment_id:     20261210-by-year-01 (addendum 2: TabPFN refit weekly)
+date:              2026-12-10, requested by Will ("could TabPFN and the combos be refit weekly?")
+what:              tabpfn_v2_wk = TabPFN v2 refit before every week (previous 8 seasons plus the current season's labelled games, season_folds/week_origins
+                   rule), 2026 first, then 2021-2024. Combos with weekly TabPFN (c1w, c2w, c3w, c6w) replace tabpfn_v2 by tabpfn_v2_wk in the same equal-weight means.
+                   Everything else identical to the once-a-season version (4 estimators, ridge_v3 features, same bets). 2025 not read.
+decision rule:     none; descriptive only.
+code/command:      TABPFN_ALLOW_CPU_LARGE_DATASET=true python scripts/experiments/tabpfn_weekly_run.py <season>
+status:            registered before scoring
+```

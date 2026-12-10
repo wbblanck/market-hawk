@@ -85,6 +85,7 @@ def load_ledger(picks_dir: str | Path) -> dict[str, dict]:
             slim["wx_under"] = dict(g["wx_under"]) if g.get("wx_under") else None
             slim["watch"] = [dict(w) for w in g.get("watch") or []]
             slim["early_total"] = dict(g["early_total"]) if g.get("early_total") else None
+            slim["blend_total"] = dict(g["blend_total"]) if g.get("blend_total") else None
             seen.setdefault(g["id"], []).append((saved, slim))
     games: dict[str, dict] = {}
     for gid, recs in seen.items():
@@ -126,8 +127,16 @@ def grade(ledger: dict[str, dict], scores: pd.DataFrame) -> list[dict]:
             close = sc.at[gid, "total_line"] if "total_line" in sc.columns else None
             clv = None if close is None or pd.isna(close) else (float(close) - b["line"]) * (1 if b["sel"] == "over" else -1)
             et = dict(b, result=res, pnl=pnl_units(res, b.get("stake", 1.0), b["odds"]), close=close, clv=clv)
+        bl = None
+        if g.get("blend_total"):
+            bl = dict(g["blend_total"], total=total)
+            for key in ("blend_bet", "ridge_bet"):
+                b = bl.get(key)
+                if b:
+                    res = settle("total", b["sel"], b["line"], margin, total)
+                    bl[key] = dict(b, result=res, pnl=pnl_units(res, b.get("stake", 1.0), b["odds"]))
         out.append(dict(g, home_score=hs, away_score=as_, margin=margin, total=total, graded_bets=bets, graded_wx=wx,
-                        graded_watch=wl, graded_early=et))
+                        graded_watch=wl, graded_early=et, graded_blend=bl))
     return sorted(out, key=lambda r: r["kick"], reverse=True)
 
 
@@ -299,6 +308,32 @@ def early_totals_html(rows: list[dict]) -> str:
             f'{clv_txt} Stopped Nov 30: on 2026 Pinnacle lines the idea showed no edge (+0.01 points, 140 bets).</p>')
 
 
+def _rec(bets: list[dict]) -> str:
+    w = sum(b["result"] == "win" for b in bets)
+    l = sum(b["result"] == "loss" for b in bets)
+    p = sum(b["result"] == "push" for b in bets)
+    return f'{w}-{l}-{p}, {sum(b["pnl"] for b in bets):+.2f} units'
+
+
+def blend_html(rows: list[dict]) -> str:
+    """Separate record for the totals-blend forward test (not part of the model's record above)."""
+    bl = [r["graded_blend"] for r in rows if r.get("graded_blend")]
+    head = ('<p class="fine"><b>Totals blend test</b> (separate, started Dec 10): does the average of ridge_v3 and xgb_v3 price '
+            'totals better than ridge_v3 alone? Each model\'s own unblended total is compared with the final score on every game, '
+            'and a 1-unit paper total goes on the model\'s side when it is 1+ point from the market total. ')
+    if not bl:
+        return head + 'None settled yet. Backtest 2015-24: blend 10.607 average miss vs ridge_v3 10.631, the market 10.444.</p>'
+    miss = lambda k: sum(abs(b[k] - b["total"]) for b in bl) / len(bl)  # noqa: E731
+    mk = sum(abs(b["line"] - b["total"]) for b in bl) / len(bl)
+    bb = [b["blend_bet"] for b in bl if b.get("blend_bet")]
+    rb = [b["ridge_bet"] for b in bl if b.get("ridge_bet")]
+    txt = (f'{len(bl)} games settled. Average miss on the total, lower is better: blend {miss("raw_blend"):.2f} points, '
+           f'ridge_v3 {miss("raw_ridge"):.2f}, market {mk:.2f}. ')
+    txt += f'Blend bets {_rec(bb)}. ' if bb else 'No blend bets settled. '
+    txt += f'Ridge_v3 bets under the same rule {_rec(rb)}. ' if rb else ''
+    return head + txt + 'A few games say nothing; the plan is to read it once after week 18.</p>'
+
+
 def _bet_detail(r: dict, b: dict) -> str:
     """One line for a dot on the Results chart: game, pick, price, outcome."""
     ko = pd.Timestamp(r["kick"]).tz_convert("America/New_York").strftime("%a %b %-d")
@@ -338,7 +373,7 @@ def results_html(rows: list[dict], stamp: str) -> str:
             '<p class="fine">A handful of games cannot say anything about the model. Read this as a progress note.</p>' + acc + '</div>'
             f'<div>{picks_theme.ledger_svg(pts_)}</div></div><div class="weeks">{tiles}</div>')
     cards = "".join(_card(r) for r in rows)
-    head += weather_under_html(rows) + watch_list_html(rows) + early_totals_html(rows)
+    head += weather_under_html(rows) + watch_list_html(rows) + early_totals_html(rows) + blend_html(rows)
     return (f'{RESULTS_START}<section class="results"><h2>Results</h2>{head}'
             f'<details class="fin"><summary>Finished games ({s["n_games"]})</summary><div class="board">{cards}</div></details>'
             f'<p class="fine">Updated {html.escape(stamp.removeprefix("Updated ").rstrip("."))}. Final scores from nflverse. Bets are 1-unit paper stakes at the price recorded when the page was built.</p></section>{RESULTS_END}')

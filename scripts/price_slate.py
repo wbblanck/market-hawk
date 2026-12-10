@@ -76,9 +76,9 @@ STEP3_OOF = ROOT / "data" / "processed" / "step3_oof_predictions.parquet"
 STACK_OOF = ROOT / "data" / "processed" / "step4_stack_predictions.parquet"
 DEFAULT_MODEL = "ridge_v3"
 #: models that read the nflverse play-by-play / injury panels
-EXTERNAL_MODELS = {"ridge_v2", "ridge_v3", "xgb_v2", "stack_v2"}
+EXTERNAL_MODELS = {"ridge_v2", "ridge_v3", "xgb_v2", "xgb_v3", "stack_v2"}
 #: models that take stadium forecasts for the games they price
-WEATHER_MODELS = {"ridge_v3"}
+WEATHER_MODELS = {"ridge_v3", "xgb_v3"}
 
 
 def _utc(ts) -> pd.Timestamp:
@@ -102,6 +102,9 @@ def make_model(model_id: str):
     if model_id == "xgb_v2":
         from nfl_market.models.xgb_model import xgb_v2
         return xgb_v2()
+    if model_id == "xgb_v3":
+        from nfl_market.models.xgb_model import xgb_v3
+        return xgb_v3()
     if model_id == "stack_v2":
         try:
             from nfl_market.models.stacking import StackModel
@@ -141,6 +144,24 @@ def build_predictions(games, model: str, as_of, upcoming, forecasts=None) -> tup
     p = forward_predictions(games, model, as_of, upcoming, forecasts)
     p["total_model_id"] = model
     return p, model, model
+
+
+def add_blend_totals(preds: pd.DataFrame, games, as_of, upcoming, forecasts) -> pd.DataFrame:
+    """Tracker only (Will, 2026-12-10): raw xgb_v3 total and the equal-weight ridge_v3 + xgb_v3 blend total.
+
+    Never used for pricing or bets. Fit failures are reported and leave the columns out, so the main run still works.
+    """
+    try:
+        x = forward_predictions(games, "xgb_v3", as_of, upcoming, forecasts)
+    except Exception as exc:  # noqa: BLE001  the tracker must never block the real picks
+        print(f"blend tracker skipped: xgb_v3 failed ({exc!r})")
+        return preds
+    x = x.set_index("game_id")["pred_total"]
+    out = preds.copy()
+    out["raw_total_xgb_v3"] = out["game_id"].map(x)
+    out["raw_total_blend"] = (out["pred_total"] + out["raw_total_xgb_v3"]) / 2.0
+    print(f"blend tracker: ridge_v3 + xgb_v3 totals for {int(out['raw_total_blend'].notna().sum())} games")
+    return out
 
 
 def oof_with_outcomes(path: Path, games: pd.DataFrame) -> pd.DataFrame:
@@ -203,7 +224,10 @@ def main(argv=None) -> int:
     ap.add_argument("--as-of", default=None, help="pricing time (UTC); default now")
     ap.add_argument("--days", type=float, default=8.0, help="price games kicking off within this many days")
     ap.add_argument("--model", default="default",
-                    choices=["default", "elo_v1", "ridge_v1", "ridge_v2", "ridge_v3", "xgb_v2", "stack_v2"])
+                    choices=["default", "elo_v1", "ridge_v1", "ridge_v2", "ridge_v3", "xgb_v2", "xgb_v3", "stack_v2"])
+    ap.add_argument("--track-blend", choices=("on", "off"), default="on",
+                    help="also fit xgb_v3 and write the raw ridge_v3 + xgb_v3 blend total to model_predictions.csv "
+                         "for the separate blend tracker on the picks page (Will, 2026-12-10); never used for pricing")
     ap.add_argument("--no-refresh", action="store_true", help="use the cached nflverse panels as they are")
     ap.add_argument("--oof", default=None, help="OOF predictions for the distribution fit")
     ap.add_argument("--db", default=settings.database_path)
@@ -236,6 +260,8 @@ def main(argv=None) -> int:
     forecasts = (stadium_forecasts(upcoming, args.db, args.weather_dir, args.nflweather_dir)
                  if args.weather != "off" or model_id in WEATHER_MODELS else None)
     preds, m_id, t_id = build_predictions(games, args.model, as_of, upcoming, forecasts)
+    if args.track_blend == "on" and model_id == "ridge_v3":
+        preds = add_blend_totals(preds, games, as_of, upcoming, forecasts)
     preds = preds.merge(upcoming[["game_id", "kickoff_utc"]], on="game_id", how="left")
 
     oof_path = Path(args.oof) if args.oof else (STACK_OOF if args.model == "stack_v2" and STACK_OOF.exists()
@@ -254,7 +280,8 @@ def main(argv=None) -> int:
         preds["raw_pred_margin"], preds["raw_pred_total"] = preds["pred_margin"], preds["pred_total"]
     if args.db != ":memory:":
         keep = [c for c in ("game_id", "kickoff_utc", "pred_margin", "pred_total", "raw_pred_margin", "raw_pred_total",
-                            "mkt_margin", "mkt_total", "w_margin", "w_total") if c in preds]
+                            "mkt_margin", "mkt_total", "w_margin", "w_total", "raw_total_xgb_v3", "raw_total_blend")
+                if c in preds]
         out = preds[keep].copy()
         out["prediction_time_utc"] = as_of
         out.to_csv(Path(args.db).with_name("model_predictions.csv"), index=False)
