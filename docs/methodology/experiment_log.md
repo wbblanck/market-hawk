@@ -628,3 +628,14 @@ what:              2026 weeks 1-13 predictions added for xgb_v3_deep, bayes_od_v
 decision rule:     none; descriptive only. Same bets as before (nflverse closing line and price, no minimum edge).
 status:            completed 2026-12-10 (results in docs/results/by_year_table.md)
 ```
+
+```
+experiment_id:     20261210-by-year-01 (addendum 2: TabPFN refit weekly)
+date:              2026-12-10, requested by Will ("could TabPFN and the combos be refit weekly?")
+what:              tabpfn_v2_wk = TabPFN v2 refit before every week (previous 8 seasons plus the current season's labelled games, season_folds/week_origins
+                   rule), 2026 first, then 2021-2024. Combos with weekly TabPFN (c1w, c2w, c3w, c6w) replace tabpfn_v2 by tabpfn_v2_wk in the same equal-weight means.
+                   Everything else identical to the once-a-season version (4 estimators, ridge_v3 features, same bets). 2025 not read.
+decision rule:     none; descriptive only.
+code/command:      TABPFN_ALLOW_CPU_LARGE_DATASET=true python scripts/experiments/tabpfn_weekly_run.py <season>
+status:            registered before scoring
+```
