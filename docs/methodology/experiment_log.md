@@ -487,3 +487,37 @@ decision:          none (descriptive). Direction agrees with the 2015-24 backtes
 holdout:           2025 not read. No parameter was changed after seeing the results.
 report:            docs/results/blend_2026_backfill.md; analysis script scripts/experiments/blend_2026_backfill_report.py
 ```
+
+```
+experiment_id:     20261210-combos-01
+date:              2026-12-10 (list frozen before any combination was scored)
+question:          Does any other equal-weight combination of the best single models beat ridge_v3 and the existing
+                   blend_rx3 on the 2015-2024 totals, and does it get closer to or profit against the closing line?
+data/charter:      same 2,743 games as the 20261209 experiment; step-3 walk-forward predictions plus the 2026-12-09
+                   variants; TabPFN v2 from PR 25 (fit once per season, not weekly, flagged in every table). 2025 not read.
+combinations:      (all equal weights, fixed here; no others will be scored or reported as candidates)
+                   c1 = ridge_v3 + xgb_v3 + tabpfn_v2
+                   c2 = xgb_v3 + tabpfn_v2
+                   c3 = ridge_v3 + tabpfn_v2
+                   c4 = xgb_v3 + xgb_v3_huber + xgb_v3_shallow
+                   c5 = ridge_v3 + xgb_v3 + xgb_v3_huber + xgb_v3_shallow
+                   c6 = ridge_v3 + xgb_v3 + xgb_v3_huber + xgb_v3_shallow + tabpfn_v2
+primary metric:    total MAE, candidate minus ridge_v3, paired by game, bootstrap by season-week (2000 draws);
+                   also minus blend_rx3. Secondary: gap to the closing line, side win rate and profit per bet at
+                   the nflverse closing price.
+decision rule:     same as 20261209-totals-models-01: keep only if the 99% interval (six combinations) of candidate minus
+                   ridge_v3 total MAE is below 0, better in 7 of 10 seasons, margin MAE and win log loss not worse.
+                   Anything else is discard. Results beyond the rule are descriptive.
+caveat stated up front: the components were chosen because they scored well on these same games, so any combination of
+                   them is optimistic; the list is small (six) and fixed to limit that, not to remove it.
+code/command:      scripts/experiments/combos_vs_line.py
+status:            completed 2026-12-10
+results:           total MAE vs ridge_v3 (10.631): c1 10.59 (-0.042, 95% [-0.080, -0.005], 99% [-0.088, +0.010], 7/10 seasons),
+                   c6 -0.043 (99% upper +0.014, 8/10), c3 -0.037 (99% upper +0.011, 9/10), c2 -0.040, c5 -0.031, c4 -0.019.
+                   No combination's 99% interval is below zero, so none meets the rule; win log loss was not computed
+                   because the first condition already fails. Gap to the closing line 0.14-0.17 for all six (ridge_v3 0.19,
+                   blend_rx3 0.16). Side win rate 50.6-51.9%, profit per bet -1.8% to +0.6%, every 95% range includes zero.
+decision:          discard all six; ridge_v3 stays the picks model; blend_rx3 stays tracked. Report:
+                   docs/results/combos_vs_line.md.
+holdout:           2025 not read.
+```
