@@ -22,13 +22,19 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts" / "experiments")]
 import blend_bets_backtest as bb
 from nfl_market.data.games import _read_raw, load_games
 
-OUT = ROOT / "docs" / "results" / "top5_2026.md"
+R2124 = len(sys.argv) > 1 and sys.argv[1] == "2021"
+OUT = ROOT / "docs" / "results" / ("top5_2026_ranked_2021_24.md" if R2124 else "top5_2026.md")
 G = {
     "total": {"new": ["blend_rx3", "xgb_v3_huber", "blend_rx2", "xgb_v3_shallow", "ridge_v3_int"],
               "current": ["ridge_v3", "xgb_v2", "ridge_v2", "xgb_v1", "ridge_v1"]},
     "spread": {"new": ["blend_rx2", "blend_rxe3", "blend_rx3", "ridge_v3_int", "xgb_v3_huber"],
                "current": ["ridge_v2", "ridge_v3", "xgb_v2", "ridge_v1", "kalman_gs_v1"]},
 }
+if R2124:  # sets re-ranked on 2021-2024 only (total MAE / margin MAE), same pools: new = today's variants, current = registered models
+    G = {"total": {"new": ["xgb_v3_huber", "blend_rx3", "ridge_v3_int", "xgb_v3", "xgb_v3_shallow"],
+                   "current": ["ridge_v3", "ridge_v2", "xgb_v2", "xgb_v1", "ridge_v1"]},
+         "spread": {"new": ["xgb_v3_shallow", "blend_rx3", "blend_rx2", "xgb_v3_huber", "xgb_v3"],
+                    "current": ["ridge_v2", "xgb_v2", "ridge_v3", "ridge_v1", "xgb_v1"]}}
 BL = {"blend_rx3": ("ridge_v3", "xgb_v3"), "blend_rx2": ("ridge_v3", "xgb_v2"), "blend_rxe3": ("ridge_v3", "xgb_v3", "elo_v1")}
 
 
@@ -57,7 +63,7 @@ def main() -> None:
     R = pd.DataFrame(rows); print(R.round(2).to_string(index=False))
     n = base.game_id.nunique(); wk = (int(base.week.min()), int(base.week.max()))
     md = ["# Top 5 new variants vs top 5 current models, 2026 so far\n\n",
-          f"Descriptive, research only (2026-12-10, requested by Will). {n} finished 2026 games, weeks {wk[0]}-{wk[1]}. Groups were fixed from the 2015-2024 "
+          f"Descriptive, research only (2026-12-10, requested by Will). {n} finished 2026 games, weeks {wk[0]}-{wk[1]}. Groups were fixed from the " + ("2021-2024" if R2124 else "2015-2024") + " "
           "walk-forward ranking (not from 2026). Walk-forward by week through 2026, forecast weather for the weather models. "
           "Bet = the model's side of the nflverse closing total or spread, 1 unit at the nflverse price, pushes refunded; break-even win rate about 52.4%. "
           "ROI range = 95% bootstrap over weeks. Paper results at nflverse lines (capture time unknown).\n\n"]
@@ -69,7 +75,7 @@ def main() -> None:
             s = R[(R.kind == kind) & (R.group == which)]
             md.append(f"\nAverage of the {which} five: win {s.win.mean():.1f}%, ROI {s.roi.mean():+.1f}%.\n")
         md.append("\n")
-    OUT.write_text("".join(md)); R.to_csv(ROOT / "data/processed/top5_2026_summary.csv", index=False)
+    OUT.write_text("".join(md)); R.to_csv(ROOT / "data/processed" / ("top5_2026_summary_2021.csv" if R2124 else "top5_2026_summary.csv"), index=False)
 
 
 if __name__ == "__main__":

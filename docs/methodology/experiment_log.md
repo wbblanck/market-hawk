@@ -592,3 +592,16 @@ code/command:      scripts/experiments/top5_2026_run.py then top5_2026_report.py
 status:            registered before scoring
 holdout:           2025 not read.
 ```
+
+```
+experiment_id:     20261210-top5-2026-01 (addendum: sets re-ranked on 2021-2024)
+date:              2026-12-10, requested by Will ("2021-2024 backtest ranking sets") after seeing the 2015-2024-ranked version
+sets (fixed from the 2021-2024 walk-forward MAE before the second scoring; same pools as before):
+                   totals new: xgb_v3_huber, blend_rx3, ridge_v3_int, xgb_v3, xgb_v3_shallow; current: ridge_v3, ridge_v2, xgb_v2, xgb_v1, ridge_v1
+                   spreads new: xgb_v3_shallow, blend_rx3, blend_rx2, xgb_v3_huber, xgb_v3; current: ridge_v2, xgb_v2, ridge_v3, ridge_v1, xgb_v1
+caveat:            the 2026 results of the first version had already been read, so this second set is a re-slice, not an independent
+                   pre-registration. Descriptive only; no decision rule.
+code/command:      python scripts/experiments/top5_2026_report.py 2021
+status:            registered before scoring
+holdout:           2025 not read.
+```
