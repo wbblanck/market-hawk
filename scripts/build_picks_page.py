@@ -308,7 +308,8 @@ def add_model_numbers(games_out: list[dict], mp: pd.DataFrame | None) -> None:
             continue
         r = m.loc[g["id"]]
         for k, c in (("raw_total", "raw_pred_total"), ("raw_home_margin", "raw_pred_margin"),
-                     ("w_total", "w_total"), ("w_margin", "w_margin")):
+                     ("w_total", "w_total"), ("w_margin", "w_margin"),
+                     ("raw_blend_total", "raw_total_blend"), ("raw_xgb_total", "raw_total_xgb_v3")):
             if c in r and pd.notna(r[c]):
                 g[k] = float(r[c])
 
@@ -333,6 +334,39 @@ def add_early_totals(games_out: list[dict], now: pd.Timestamp) -> int:
             g["early_total"] = dict(market="total", sel=sel, line=g["mkt_total"], odds=c[0]["odds"], stake=1.0,
                                     raw_total=round(g["raw_total"], 2), at=now.isoformat())
             n += 1
+    return n
+
+
+BLEND_EDGE = 1.0
+
+
+def add_blend_tracker(games_out: list[dict], now: pd.Timestamp) -> int:
+    """Separate forward test (Will, 2026-12-10): the equal-weight ridge_v3 + xgb_v3 blend as a totals model.
+
+    Per game this stores the raw (un-anchored) ridge_v3 and blend totals next to the market total, so the Results
+    section can compare average miss on every game, plus a 1-unit paper total on the blend's side when it differs
+    from the market total by >= 1 point and the same rule for ridge_v3 as the control. Neither is part of the
+    model's record. Plan: docs/methodology/preregistration_blend_totals_forward.md.
+    """
+    n = 0
+    for g in games_out:
+        if g.get("blend_total") or g.get("raw_blend_total") is None or g.get("raw_total") is None \
+                or now >= pd.Timestamp(g["kick"]) - pd.Timedelta(minutes=15):
+            continue
+        rec = dict(line=g["mkt_total"], raw_ridge=round(g["raw_total"], 2), raw_blend=round(g["raw_blend_total"], 2),
+                   at=now.isoformat())
+        for key, raw in (("blend_bet", g["raw_blend_total"]), ("ridge_bet", g["raw_total"])):
+            edge = raw - g["mkt_total"]
+            rec[key] = None
+            if abs(edge) < BLEND_EDGE:
+                continue
+            sel = "over" if edge > 0 else "under"
+            c = [c for c in g.get("cand", []) if c["market"] == "total" and c["sel"] == sel
+                 and c["line"] is not None and np.isclose(c["line"], g["mkt_total"])]
+            if c:
+                rec[key] = dict(market="total", sel=sel, line=g["mkt_total"], odds=c[0]["odds"], stake=1.0)
+        g["blend_total"] = rec
+        n += 1
     return n
 
 
@@ -504,6 +538,7 @@ def main(argv=None) -> int:
     # Early totals stopped 2026-11-30: the pre-registered Pinnacle test failed (docs/results/experiments/open_lines_2026.md)
     n_wx = add_weather_unders(games_out, forecasts, now)
     n_wl = add_watch_list(games_out, now)
+    n_bl = add_blend_tracker(games_out, now)
     stamp = f"Updated {now.astimezone(ET).strftime('%a %b %-d at %-I:%M %p ET')}."
     if a.json:
         Path(a.json).write_text(json.dumps([dict(g, explain=explain.get(g["id"])) for g in games_out], indent=1, default=str))
@@ -512,7 +547,7 @@ def main(argv=None) -> int:
     results = results_for(a.picks_dir, stamp)
     Path(a.out).write_text(build(games_out, explain, stamp, results, ctx))
     print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out)} paper bets, "
-          f"{n_wx} weather unders, {n_wl} watch-list notes")
+          f"{n_wx} weather unders, {n_wl} watch-list notes, {n_bl} blend-tracker games")
     return 0
 
 

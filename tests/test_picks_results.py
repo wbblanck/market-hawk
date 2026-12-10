@@ -199,3 +199,48 @@ def test_ledger_dots_carry_bet_detail():
     assert out.count('class="hit"') == 2 and "<script>" in out
     assert "Bet 2: C @ D" in out and "running -0.09u" in out
     assert 'class="hit"' not in picks_theme.ledger_svg([("A@B", 0.91, True)])
+
+
+def _bp():
+    s = importlib.util.spec_from_file_location("build_picks_page", Path(__file__).resolve().parents[1] / "scripts" / "build_picks_page.py")
+    m = importlib.util.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m
+
+
+def test_blend_tracker_records_blend_and_ridge_control():
+    bp = _bp()
+    cand = [dict(market="total", sel="over", line=41.5, odds=-108, p=0.5, ev=0.0),
+            dict(market="total", sel="under", line=41.5, odds=-112, p=0.5, ev=0.0)]
+    base = dict(cand=cand, mkt_total=41.5, raw_total=43.0, raw_blend_total=40.0)
+    gs = [dict(_game([], gid="A", kick="2026-11-30T01:20:00+00:00"), **base),                     # blend under, ridge over
+          dict(_game([], gid="B", kick="2026-11-30T01:20:00+00:00"), **dict(base, raw_blend_total=41.9)),   # blend inside 1 pt
+          dict(_game([], gid="C", kick="2026-11-29T18:05:00+00:00"), **base),                     # inside 15 minutes
+          dict(_game([], gid="D", kick="2026-11-30T01:20:00+00:00"), cand=cand, mkt_total=41.5, raw_total=43.0)]  # no blend column
+    n = bp.add_blend_tracker(gs, pd.Timestamp("2026-11-29T18:00:00Z"))
+    assert n == 2
+    a, b = gs[0]["blend_total"], gs[1]["blend_total"]
+    assert a["blend_bet"]["sel"] == "under" and a["blend_bet"]["odds"] == -112 and a["ridge_bet"]["sel"] == "over"
+    assert b["blend_bet"] is None and b["ridge_bet"]["sel"] == "over"
+    assert "blend_total" not in gs[2] and "blend_total" not in gs[3]
+
+
+def test_blend_tracker_is_graded_in_its_own_record(tmp_path):
+    g = _game([])
+    g["blend_total"] = dict(line=41.5, raw_ridge=43.0, raw_blend=40.0,
+                            blend_bet=dict(market="total", sel="under", line=41.5, odds=-112, stake=1.0),
+                            ridge_bet=dict(market="total", sel="over", line=41.5, odds=-108, stake=1.0))
+    (tmp_path / "a.json").write_text(json.dumps([g]))
+    ts = pd.Timestamp("2026-11-29T10:00:00Z").timestamp()
+    os.utime(tmp_path / "a.json", (ts, ts))
+    scores = pd.DataFrame([dict(game_id="2026_12_AAA_BBB", home_score=20.0, away_score=17.0)])  # total 37
+    (row,) = pr.grade(pr.load_ledger(tmp_path), scores)
+    bl = row["graded_blend"]
+    assert bl["blend_bet"]["result"] == "win" and bl["ridge_bet"]["result"] == "loss"
+    assert (pr.summary([row])["w"], pr.summary([row])["l"]) == (0, 0)  # model's record excludes the tracker
+    h = pr.results_html([row], "Updated now.")
+    assert "Totals blend test" in h and "blend 3.00 points" in h and "ridge_v3 6.00" in h and "market 4.50" in h
+
+
+def test_blend_tracker_empty_message():
+    assert "None settled yet" in pr.blend_html([])
