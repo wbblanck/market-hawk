@@ -521,3 +521,15 @@ decision:          discard all six; ridge_v3 stays the picks model; blend_rx3 st
                    docs/results/combos_vs_line.md.
 holdout:           2025 not read.
 ```
+
+```
+experiment_id:     20261210-combos-01 (addendum: 2021-2024 re-slice)
+date:              2026-12-10, requested by Will after the 2015-2024 results; post-hoc, descriptive only
+what:              the same six combinations on 2021-2024 only (1,126 games, 4 seasons); no combination added or changed
+results:           total MAE (ridge_v3 10.44): c6 10.40 (-0.037, 95% [-0.096, +0.024], 4/4 seasons), c5 -0.035, c4 -0.031,
+                   c1 -0.024, c2 -0.018, c3 -0.009; every 95% interval includes zero. Versus blend_rx3: all within +/-0.015.
+                   Side win rate 51.0-52.8%, profit per bet: c2 +1.5%, c4 +1.0%, c6 +0.6%, c5 +0.5%, c1 +0.1%, c3 -1.9%
+                   (ridge_v3 -3.3%, xgb_v3 +1.1%); every 95% range runs from about -4% / -8% to +6% and includes zero.
+                   Spreads: every combination -3.7% to -5.3% per bet.
+decision:          none (the keep rule already failed on 2015-2024). Report: docs/results/combos_vs_line_2021_2024.md
+```

@@ -1,6 +1,6 @@
 """Equal-weight combinations of the best models against ridge_v3, blend_rx3 and the closing line (20261210-combos-01).
 
-    python scripts/experiments/combos_vs_line.py     # -> docs/results/combos_vs_line.md
+    python scripts/experiments/combos_vs_line.py [from_season]   # -> docs/results/combos_vs_line.md (2015) or combos_vs_line_<from>_2024.md
 """
 from __future__ import annotations
 
@@ -15,7 +15,8 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts" / "experiments")]
 
 import vs_closing_line_table as vt
 
-OUT = ROOT / "docs" / "results" / "combos_vs_line.md"
+FROM = int(sys.argv[1]) if len(sys.argv) > 1 else 2015
+OUT = ROOT / "docs" / "results" / ("combos_vs_line.md" if FROM == 2015 else f"combos_vs_line_{FROM}_2024.md")
 COMBOS = {
     "c1": ("ridge_v3", "xgb_v3", "tabpfn_v2"),
     "c2": ("xgb_v3", "tabpfn_v2"),
@@ -57,6 +58,7 @@ def paired(d: pd.DataFrame, cand: str, ref: str, col: str, y: str, B=2000, seed=
 
 def main() -> None:
     d = vt.load()
+    d = d[d.season >= FROM]
     keep = {m for p in COMBOS.values() for m in p} | {"ridge_v3", "xgb_v3", "blend_rx3", "tabpfn_v2"}
     d = d[d.model_id.isin(keep)]
     d = add_combos(d)
@@ -73,8 +75,10 @@ def main() -> None:
     print(rows.round(2).to_string(index=False)); print(T.round(3).to_string(index=False))
     md = ["# Combinations of the best models against the closing line\n",
           "Experiment `20261210-combos-01` (list and rule frozen in `docs/methodology/experiment_log.md` before scoring). "
-          "Equal-weight means of the best single models, 2015-2024, 2,743 games. TabPFN v2 is fit once per season, not weekly "
-          "(PR 25). The components were chosen because they scored well on these games, so every combination is optimistic. "
+          f"Equal-weight means of the best single models, {FROM}-2024, {d.game_id.nunique():,} games"
+          + ("." if FROM == 2015 else " (re-slice requested after the 2015-2024 results were seen, so descriptive only).")
+          + " TabPFN v2 is fit once per season, not weekly (PR 25). The components were chosen because they scored well on "
+          "these games, so every combination is optimistic. "
           "Bet = the combination's side of the nflverse closing total or spread, 1 unit at the closing price; 52.4% breaks even.\n",
           "Components: " + "; ".join(f"{k} = {' + '.join(v)}" for k, v in COMBOS.items()) + "\n",
           vt.md(rows, lm_t, lm_s),
