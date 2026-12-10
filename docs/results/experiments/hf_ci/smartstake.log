@@ -1,0 +1,2 @@
+total diag {"rows": 796992, "sides": {"B": 398572, "A": 398420}, "line_A": {"nan": 0, "zero": 0, "neg": 0, "min": 29.5, "max": 62.5, "half_integer_share": 0.588}, "line_B": {"nan": 0, "zero": 0, "neg": 0, "min": 29.5, "max": 62.5, "half_integer_share": 0.588}, "matchkeys_with_both_sides": 120, "shared_line_values": 2213, "shared_line_values_if_B_negated": 0}
+mapping {'matchkeys': 120, 'name_unmapped': 0, 'mapped': 120} b_line_sign 1

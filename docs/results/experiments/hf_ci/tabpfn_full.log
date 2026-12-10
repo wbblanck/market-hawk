@@ -1,0 +1,46 @@
+as-of check {'rows_checked': 12, 'mismatches': 0}
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+  2015 margin: n_train=2136 predict 179s
+  2015 total: n_train=2136 predict 179s
+season 2015 done: ridge n_train=2136, tabpfn seconds=1074
+  2016 margin: n_train=2136 predict 179s
+  2016 total: n_train=2136 predict 179s
+season 2016 done: ridge n_train=2136, tabpfn seconds=1071
+  2017 margin: n_train=2136 predict 176s
+  2017 total: n_train=2136 predict 176s
+season 2017 done: ridge n_train=2136, tabpfn seconds=1052
+  2018 margin: n_train=2136 predict 176s
+  2018 total: n_train=2136 predict 175s
+season 2018 done: ridge n_train=2136, tabpfn seconds=1050
+  2019 margin: n_train=2136 predict 176s
+  2019 total: n_train=2136 predict 176s
+season 2019 done: ridge n_train=2136, tabpfn seconds=1051
+  2020 margin: n_train=2136 predict 176s
+  2020 total: n_train=2136 predict 175s
+season 2020 done: ridge n_train=2136, tabpfn seconds=1050
+  2021 margin: n_train=2138 predict 178s
+  2021 total: n_train=2138 predict 177s
+season 2021 done: ridge n_train=2138, tabpfn seconds=1062
+  2022 margin: n_train=2156 predict 179s
+  2022 total: n_train=2156 predict 178s
+season 2022 done: ridge n_train=2156, tabpfn seconds=1069
+  2023 margin: n_train=2173 predict 181s
+  2023 total: n_train=2173 predict 181s
+season 2023 done: ridge n_train=2173, tabpfn seconds=1085
+  2024 margin: n_train=2191 predict 183s
+  2024 total: n_train=2191 predict 184s
+season 2024 done: ridge n_train=2191, tabpfn seconds=1098
+| target | TabPFN native | production (ridge_v3 + k1/t) | TabPFN 80% interval coverage | TabPFN Brier P(y > line) |
+|---|---|---|---|---|
+| margin | 3.9195 | 3.8843 | 0.7606 | 0.2593 |
+| total | 4.0110 | 4.0391 | 0.7884 | 0.2550 |
+
+## Pass rule (per target)
+
+| target | gain >= 0.05 and upper95 < 0 | -log pmf no worse than production | 97.5% upper bound (Holm) | verdict |
+|---|---|---|---|---|
+| margin | True | False | -0.005 | **fail** |
+| total | True | True | -0.125 | **pass** |
+
+Seconds in TabPFN per season: {"2015": 1074, "2016": 1071, "2017": 1052, "2018": 1050, "2019": 1051, "2020": 1050, "2021": 1062, "2022": 1069, "2023": 1085, "2024": 1098}
+
