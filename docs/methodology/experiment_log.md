@@ -639,3 +639,12 @@ decision rule:     none; descriptive only.
 code/command:      TABPFN_ALLOW_CPU_LARGE_DATASET=true python scripts/experiments/tabpfn_weekly_run.py <season>
 status:            registered before scoring
 ```
+
+```
+experiment_id:     20261210-by-year-01 (addendum 2 results)
+status:            2026 completed 2026-12-10; 2021-24 weekly refit not run (needs a job longer than the session; partial 2021 file deleted, nothing from it reported)
+results (2026 weeks 1-13, 193 games, weekly refit vs one fit): TabPFN totals 110-83 (+9.0%, 95% [-3.7, +21.1]) vs 106-87 (+5.1%); spreads 88-98 (-9.4%) vs 91-95 (-6.3%);
+                   total MAE 10.799 vs 10.809, margin MAE 10.007 vs 10.054. c1w 91-102 (-9.9%) / 92-94 (-5.4%); c2w 97-96 (-3.7%) / 90-96 (-7.3%);
+                   c3w 100-93 (-0.9%) / 92-94 (-5.4%); c6w 90-103 (-10.9%) / 93-93 (-4.3%).
+decision:          none; descriptive. Weekly refit changes little; TabPFN's totals result stays a single-season lead with a range that includes zero.
+```
