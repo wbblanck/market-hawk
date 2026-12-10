@@ -658,3 +658,19 @@ results (totals, 2021-24 pooled, weekly vs one fit per season): TabPFN 569-557 (
                    Spreads, 2021-24 pooled: TabPFN weekly -6.1%, c1w -4.4%, c2w -5.6%, c3w -3.8%, c6w -3.7% (same size as the one-fit versions).
 decision:          none; descriptive. Refitting TabPFN weekly does not change the picture.
 ```
+
+```
+experiment_id:     20261210-shadow-tracker-01
+date:              2026-12-10, requested by Will ("separate tab that paper-tracks tabpfn_v2_wk for the rest of the 2026 season for only over/unders and blend_rx3 for point spread; the rest of the models shadow tracked weekly, then at the end of the season we see the final results")
+what:              Forward paper test, weeks 14-18 of 2026 (and the playoffs if the page is still refreshed). Paper-tracked: tabpfn_v2_wk on totals only, blend_rx3 (equal mean of ridge_v3 and xgb_v3 margins) on spreads only.
+                   Shadow-tracked on both markets: constant_v1, elo_v1, kalman_gs_v1 (margin only), bayes_od_v1, ridge_v1/v2/v3, ridge_v3_int, xgb_v1/v2/v3, xgb_v3_huber/shallow/deep,
+                   tabpfn_v2 (one fit on 2017-2024), blend_rx2, blend_rxe3, c1-c6, c1w, c2w, c3w, c6w. Every refresh, scripts/shadow_track.py saves each model's raw margin and total
+                   for the games in the pricing window; the ledger uses the latest file saved at least 15 minutes before kickoff.
+bets:              1 unit on the model's side of the DraftKings line recorded in the picks slate at the last refresh before kickoff (price from the slate, -110 if absent), every game,
+                   no minimum edge, pushes refunded, no weather exclusion: the same rule as the 2021-26 backtest tables, so numbers are comparable. A model exactly on the line gets no bet.
+read:              once, after the last game of the season, from scripts/shadow_results.py; interim numbers on the page are monitoring only. Bootstrap by week for ranges.
+decision rule:     none; descriptive. Weeks 1-13 (193 games, nflverse close) were tabpfn_v2_wk 110-83 on totals and blend_rx3 97-89 on spreads, ranges that include zero; nothing here changes the picks model (ridge_v3).
+caveat:            lines are DraftKings via ESPN at refresh time, not the nflverse close, so a live result will not match a backtest row exactly. 2025 is not read.
+code:              src/nfl_market/models/tabpfn_model.py, scripts/shadow_track.py, scripts/shadow_results.py, "Model race" tab in scripts/build_picks_page.py
+status:            registered before the first tracked game (first shadow file 2026-12-10 17:55 UTC)
+```

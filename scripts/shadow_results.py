@@ -1,0 +1,281 @@
+"""Score the weekly shadow ledger and render the "Model race" tab of the picks page.
+
+Will, 2026-12-10: paper-track ``tabpfn_v2_wk`` on over/unders only and ``blend_rx3`` on point spreads only for the
+rest of 2026, shadow-track every other model, and read all of them once at the end of the season.
+
+Inputs: the shadow files written by ``shadow_track.py`` (per game, every model's raw margin and total) and the
+slate ledger the picks page already keeps (the DraftKings spread, total and prices at the last refresh before
+kickoff, via ``picks_results.load_ledger``). Final scores come from nflverse. For each game and model the bet is one
+unit on the model's side of the page's line (spread: home if predicted home margin + home spread > 0; total: over if
+the predicted total is above the line), at the quoted price (-110 if the slate had none), pushes refunded, **every
+game, no minimum edge**: the same rule as the backtests, so the live numbers are comparable to them. A model that
+equals the line gets no bet on that game. Paper only; nothing here places a wager.
+
+    python scripts/shadow_results.py [--picks-dir ...] [--shadow-dir ...]      # season-end table to stdout
+"""
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import math
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
+
+import pandas as pd
+
+import picks_results as pr
+import picks_theme
+from nfl_market.markets.bet_log import pnl_units, settle
+
+RACE_START = "<!--race-start-->"
+RACE_END = "<!--race-end-->"
+TOTAL_MODEL = "tabpfn_v2_wk"
+SPREAD_MODEL = "blend_rx3"
+SHADOW_DIR = "/mnt/project-files/market-hawk/picks/shadow"
+#: shown in the shadow table, in this order (plain names, grouped)
+ORDER = ["ridge_v3", "ridge_v3_int", "ridge_v2", "ridge_v1", "xgb_v3", "xgb_v3_huber", "xgb_v3_shallow", "xgb_v3_deep", "xgb_v2",
+         "xgb_v1", "blend_rx3", "blend_rx2", "blend_rxe3", "elo_v1", "kalman_gs_v1", "bayes_od_v1", "constant_v1", "tabpfn_v2",
+         "tabpfn_v2_wk", "c1", "c2", "c3", "c4", "c5", "c6", "c1w", "c2w", "c3w", "c6w"]
+
+RACE_CSS = """
+.tabs{display:flex;gap:6px;border-bottom:2px solid var(--ink);padding-bottom:0}
+.tabs button{font:inherit;font-size:.92rem;font-weight:600;border:1px solid var(--line);border-bottom:none;background:var(--chip);color:var(--ink);
+padding:8px 16px;border-radius:8px 8px 0 0;cursor:pointer;min-height:40px}
+.tabs button[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--model);outline-offset:2px}
+.tabpane[hidden]{display:none}
+.tabpane{display:grid;gap:22px;min-width:0}
+.race{display:grid;gap:14px}
+.race .two{display:grid;grid-template-columns:1fr;gap:14px}
+@media (min-width:900px){.race .two{grid-template-columns:1fr 1fr}}
+.race .panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;box-shadow:var(--shadow);min-width:0}
+.race .panel h3{font-family:var(--display);font-size:1.15rem;margin:0}
+.race .panel .rec{font-family:var(--display);font-size:2rem;font-weight:600;line-height:1.1;margin-top:6px}
+.race .panel .rec small{font-family:var(--mono);font-size:.7rem;color:var(--muted);margin-left:8px;font-weight:400}
+.race table{border-collapse:collapse;width:100%;font-size:.84rem;font-variant-numeric:tabular-nums}
+.race th,.race td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line)}
+.race th{font-family:var(--mono);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:500}
+.race .num{text-align:right;white-space:nowrap}
+.race .won{color:var(--ok);font-weight:600}.race .lost{color:var(--model);font-weight:600}
+.race .scroll{overflow-x:auto}
+"""
+
+TAB_JS = """
+(function(){var tabs=[].slice.call(document.querySelectorAll('.tabs button[data-tab]'));
+function show(n){tabs.forEach(function(b){var on=b.dataset.tab===n;b.setAttribute('aria-selected',on?'true':'false');
+var p=document.getElementById('tab-'+b.dataset.tab);if(p)p.hidden=!on;});}
+tabs.forEach(function(b){b.addEventListener('click',function(){show(b.dataset.tab);try{history.replaceState(null,'','#'+b.dataset.tab)}catch(e){}});});
+var h=(location.hash||'').slice(1);if(h==='race')show('race');})();
+"""
+
+
+# ----------------------------------------------------------------------------- ledgers
+def load_shadow(shadow_dir: str | Path) -> dict[str, dict]:
+    """game_id -> {model: {margin, total}} from the latest shadow file made at least 15 minutes before kickoff."""
+    out: dict[str, tuple[pd.Timestamp, dict]] = {}
+    for f in sorted(Path(shadow_dir).glob("shadow_*.json")):
+        try:
+            d = json.loads(f.read_text())
+            t = pd.Timestamp(d["as_of"])
+        except (OSError, ValueError, KeyError):
+            continue
+        for g in d.get("games", []):
+            if t > pd.Timestamp(g["kick"]) - pd.Timedelta(minutes=15):
+                continue
+            if g["id"] not in out or t >= out[g["id"]][0]:
+                out[g["id"]] = (t, g["preds"])
+    return {k: v[1] for k, v in out.items()}
+
+
+def _price(cand, market: str, sel: str, line) -> int:
+    for c in cand or []:
+        if c.get("market") == market and c.get("sel") == sel and c.get("line") is not None and math.isclose(float(c["line"]), float(line)):
+            return int(c["odds"])
+    return -110
+
+
+def pick(row: dict, model: str, kind: str) -> dict | None:
+    """The model's bet on this game for ``kind`` ('spread' or 'total'), or None (no line, no prediction, or equal to the line)."""
+    p = row["preds"].get(model)
+    if not p:
+        return None
+    cand = row.get("cand")
+    if kind == "spread":
+        hs, pm = row.get("mkt_home_spread"), p.get("margin")
+        if hs is None or pm is None or math.isclose(pm + hs, 0.0):
+            return None
+        sel = "home" if pm + hs > 0 else "away"
+        line = hs if sel == "home" else -hs
+        return dict(market="spread", sel=sel, line=line, odds=_price(cand, "spread", sel, line), stake=1.0, model_value=pm)
+    tl, pt = row.get("mkt_total"), p.get("total")
+    if tl is None or pt is None or math.isclose(pt, tl):
+        return None
+    sel = "over" if pt > tl else "under"
+    return dict(market="total", sel=sel, line=tl, odds=_price(cand, "total", sel, tl), stake=1.0, model_value=pt)
+
+
+def load_rows(picks_dir: str, shadow_dir: str, scores: pd.DataFrame) -> list[dict]:
+    """One row per tracked game (final or not): kick, teams, lines, every model's numbers, the final score when known."""
+    shadow = load_shadow(shadow_dir)
+    ledger = pr.load_ledger(picks_dir)
+    sc = scores.set_index("game_id")
+    rows = []
+    for gid, preds in shadow.items():
+        g = ledger.get(gid)
+        if not g:
+            continue
+        r = dict(id=gid, kick=g["kick"], away=g["away"], home=g["home"], mkt_home_spread=g.get("mkt_home_spread"),
+                 mkt_total=g.get("mkt_total"), cand=g.get("cand"), preds=preds, final=False)
+        if gid in sc.index and pd.notna(sc.at[gid, "home_score"]) and pd.notna(sc.at[gid, "away_score"]):
+            hs, as_ = float(sc.at[gid, "home_score"]), float(sc.at[gid, "away_score"])
+            r.update(final=True, home_score=hs, away_score=as_, margin=hs - as_, total=hs + as_)
+        rows.append(r)
+    return sorted(rows, key=lambda r: r["kick"])
+
+
+def graded(row: dict, model: str, kind: str) -> dict | None:
+    b = pick(row, model, kind)
+    if b is None or not row["final"]:
+        return b
+    res = settle(b["market"], b["sel"], b["line"], row["margin"], row["total"])
+    return dict(b, result=res, pnl=pnl_units(res, b["stake"], b["odds"]))
+
+
+def record(rows: list[dict], model: str, kind: str) -> dict:
+    bets = [b for r in rows if r["final"] and (b := graded(r, model, kind))]
+    w = sum(b["result"] == "win" for b in bets)
+    l = sum(b["result"] == "loss" for b in bets)
+    p = sum(b["result"] == "push" for b in bets)
+    units = sum(b["pnl"] for b in bets)
+    staked = sum(b["stake"] for b in bets if b["result"] != "push")
+    return dict(w=w, l=l, p=p, units=units, roi=(units / staked if staked else None), n=len(bets))
+
+
+# ----------------------------------------------------------------------------- html
+def _pick_txt(r: dict, b: dict | None, kind: str) -> str:
+    if b is None:
+        return "no pick"
+    if kind == "total":
+        return f'{b["sel"].capitalize()} {b["line"]:g}'
+    team = r["home"] if b["sel"] == "home" else r["away"]
+    return f'{team} {b["line"]:+g}'
+
+
+def _odds(o: int) -> str:
+    return f"+{o}" if o > 0 else f"{o}"
+
+
+def _panel(rows: list[dict], model: str, kind: str, title: str, blurb: str) -> str:
+    rec = record(rows, model, kind)
+    done = [(r, graded(r, model, kind)) for r in rows if r["final"]]
+    pts = [(f'{r["away"]}@{r["home"]}', b["pnl"], b["result"] == "win",
+            f'{r["away"]} @ {r["home"]} (final {r["away_score"]:.0f}-{r["home_score"]:.0f}) · {_pick_txt(r, b, kind)} at {_odds(b["odds"])} · '
+            f'{ {"win": "Won", "loss": "Lost", "push": "Push"}[b["result"]] } {b["pnl"]:+.2f}u')
+           for r, b in done if b]
+    if rec["n"]:
+        sign = "+" if rec["units"] >= 0 else "-"
+        roi = f' ({rec["roi"] * 100:+.0f}% of units staked)' if rec["roi"] is not None else ""
+        head = (f'<div class="rec">{rec["w"]}-{rec["l"]}-{rec["p"]}<small>W-L-P, {rec["n"]} games</small></div>'
+                f'<p>{sign}{abs(rec["units"]):.2f} units{roi}</p>')
+    else:
+        head = '<div class="rec">0-0-0<small>nothing settled yet</small></div>'
+    chart = f'<div>{picks_theme.ledger_svg(pts)}</div>' if pts else ""
+    return f'<div class="panel"><h3>{html.escape(title)}</h3><p class="fine">{blurb}</p>{head}{chart}</div>'
+
+
+def _upcoming_table(rows: list[dict]) -> str:
+    body = []
+    for r in rows:
+        ko = pd.Timestamp(r["kick"]).tz_convert("America/New_York").strftime("%a %b %-d, %-I:%M %p")
+        cells = []
+        for model, kind in ((TOTAL_MODEL, "total"), (SPREAD_MODEL, "spread")):
+            b = graded(r, model, kind)
+            txt = f'{_pick_txt(r, b, kind)} {_odds(b["odds"])}' if b else "no pick"
+            if b and r["final"]:
+                cls = {"win": "won", "loss": "lost", "push": ""}[b["result"]]
+                txt += f' <span class="{cls}">{ {"win": "Won", "loss": "Lost", "push": "Push"}[b["result"]] }</span>'
+            cells.append(f"<td>{txt}</td>")
+        fin = f'{r["away_score"]:.0f}-{r["home_score"]:.0f}' if r["final"] else ""
+        body.append(f'<tr><td>{html.escape(r["away"])} @ {html.escape(r["home"])}<br><span class="fine">{ko}</span></td>'
+                    f'{cells[0]}{cells[1]}<td class="num">{fin}</td></tr>')
+    if not body:
+        return '<p class="fine">No tracked games yet. They appear here after the next picks refresh.</p>'
+    return ('<div class="scroll"><table><thead><tr><th>Game</th><th>Over/under (TabPFN weekly)</th><th>Spread (blend)</th><th class="num">Final</th></tr></thead>'
+            f'<tbody>{"".join(body)}</tbody></table></div>')
+
+
+def _shadow_table(rows: list[dict]) -> str:
+    models = [m for m in ORDER if any(m in r["preds"] for r in rows)]
+    body = []
+    for m in models:
+        cells = []
+        for kind in ("total", "spread"):
+            rec = record(rows, m, kind)
+            cells.append(f'<td class="num">{rec["w"]}-{rec["l"]}-{rec["p"]}</td><td class="num">'
+                         f'{"" if rec["roi"] is None else f"{rec["roi"] * 100:+.1f}%"}</td>')
+        body.append(f'<tr><td>{html.escape(m)}</td>{cells[0]}{cells[1]}</tr>')
+    return ('<div class="scroll"><table><thead><tr><th>Model</th><th class="num">Over/under W-L-P</th><th class="num">ROI</th>'
+            '<th class="num">Spread W-L-P</th><th class="num">ROI</th></tr></thead>'
+            f'<tbody>{"".join(body)}</tbody></table></div>')
+
+
+def race_html(rows: list[dict], stamp: str = "") -> str:
+    n_final = sum(r["final"] for r in rows)
+    intro = (
+        '<h2>Model race</h2>'
+        '<p class="sub" style="max-width:70ch">A separate paper test for the rest of 2026, started Dec 10. Over/unders follow the TabPFN model refit weekly '
+        '(<b>tabpfn_v2_wk</b>). Point spreads follow the equal-weight blend of ridge_v3 and xgb_v3 (<b>blend_rx3</b>). Every other model is only '
+        'shadow-tracked: its numbers are saved before each kickoff and it is scored the same way, to be read at the end of the season. '
+        'The picks on the Picks tab and their record are untouched.</p>'
+        '<p class="fine">Rule for every model: 1 unit on the model\'s side of the DraftKings line shown on the page at the last refresh before kickoff, '
+        'every game, no minimum edge (the same rule as the backtests), pushes refunded. Weather-flagged games are included here, because this '
+        'test is of the models as they are. Small samples say very little, and the season-end read is the one that counts.</p>')
+    panels = ('<div class="two">'
+              + _panel(rows, TOTAL_MODEL, "total", "Over/under: tabpfn_v2_wk",
+                       'TabPFN v2 refit before each week on the previous 8 seasons plus this season\'s finished games.')
+              + _panel(rows, SPREAD_MODEL, "spread", "Point spread: blend_rx3",
+                       'Average of the ridge_v3 and xgb_v3 predicted margins.')
+              + '</div>')
+    base = ('<p class="fine">For reference, weeks 1-13 of 2026 on the nflverse closing lines (finished-games backtest, not part of this tracker): '
+            'tabpfn_v2_wk 110-83 on over/unders and blend_rx3 97-89 on spreads.</p>')
+    games = f'<h3 style="font-family:var(--display);margin:6px 0 0">Tracked games</h3>{_upcoming_table([r for r in rows if not r['final']] + [r for r in reversed(rows) if r['final']])}'
+    shadow = ('<details class="fin"><summary>All shadow-tracked models so far (monitoring only, read at season end)</summary>'
+              f'<p class="fine">{n_final} games settled. Same rule for every row. Combination rows are equal-weight averages: c1 = ridge_v3 + xgb_v3 + tabpfn_v2, '
+              'c2 = xgb_v3 + tabpfn_v2, c3 = ridge_v3 + tabpfn_v2, c4 = three xgb_v3 variants, c5 = c4 + ridge_v3, c6 = c5 + tabpfn_v2; a trailing w uses the weekly TabPFN. '
+              'tabpfn_v2 is one fit on 2017-2024. Some models give only a spread or only a total.</p>'
+              f'{_shadow_table(rows)}</details>')
+    foot = f'<p class="fine">{html.escape(stamp)} Final scores from nflverse. Paper bets only.</p>' if stamp else ""
+    return f'{RACE_START}<section class="race">{intro}{panels}{base}{games}{shadow}{foot}</section>{RACE_END}'
+
+
+def race_for(picks_dir: str, shadow_dir: str, stamp: str, scores: pd.DataFrame | None = None) -> str:
+    if scores is None:
+        from nfl_market.data.games import download_games
+
+        scores = pd.read_csv(download_games(refresh=False))
+    return race_html(load_rows(picks_dir, shadow_dir, scores) if Path(shadow_dir).is_dir() else [], stamp)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--picks-dir", default="/mnt/project-files/market-hawk/picks")
+    ap.add_argument("--shadow-dir", default=SHADOW_DIR)
+    a = ap.parse_args(argv)
+    from nfl_market.data.games import download_games
+
+    rows = load_rows(a.picks_dir, a.shadow_dir, pd.read_csv(download_games(refresh=True)))
+    print(f"{len(rows)} tracked games, {sum(r['final'] for r in rows)} final")
+    for m in ORDER:
+        if any(m in r["preds"] for r in rows):
+            t, s = record(rows, m, "total"), record(rows, m, "spread")
+            f = lambda x: f"{x['w']}-{x['l']}-{x['p']} {x['units']:+.2f}u" if x["n"] else "-"  # noqa: E731
+            print(f"{m:14s} totals {f(t):22s} spreads {f(s)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

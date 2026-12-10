@@ -20,6 +20,7 @@ import pandas as pd
 
 import matchup_context
 import picks_results as pr
+import shadow_results as sr
 from nfl_market.data.games import download_games
 
 
@@ -29,7 +30,7 @@ def strip_wrapper(h: str) -> str:
     return h[i:] if i > 0 else h
 
 
-def update(page: str, picks_dir: str, now: pd.Timestamp) -> tuple[str, int]:
+def update(page: str, picks_dir: str, now: pd.Timestamp, shadow_dir: str = sr.SHADOW_DIR) -> tuple[str, int]:
     scores = pd.read_csv(download_games(refresh=True))
     rows = pr.grade(pr.load_ledger(picks_dir), scores)
     stamp = now.astimezone(ZoneInfo("America/New_York")).strftime("%a %b %-d at %-I:%M %p ET")
@@ -40,6 +41,9 @@ def update(page: str, picks_dir: str, now: pd.Timestamp) -> tuple[str, int]:
         page = page.replace('<div class="tbl">', section + '\n<div class="tbl">', 1)
         if "--model" not in page:
             page = page.replace("</style>", pr.RESULTS_CSS + "</style>", 1)
+    if sr.RACE_START in page and Path(shadow_dir).is_dir():
+        race = sr.race_html(sr.load_rows(picks_dir, shadow_dir, scores), stamp)
+        page = re.sub(re.escape(sr.RACE_START) + ".*?" + re.escape(sr.RACE_END), lambda m: race, page, flags=re.S)
     finals = {r["id"]: pr.final_span(r) for r in rows}
 
     def tag(m):
