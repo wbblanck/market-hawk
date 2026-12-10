@@ -73,6 +73,20 @@ var h=(location.hash||'').slice(1);if(h==='race')show('race');})();
 """
 
 
+BASELINE = ROOT / "docs" / "results" / "shadow_baseline_2026_wk1_13.csv"
+
+
+def baseline() -> dict[tuple[str, str], dict]:
+    """Weeks 1-13 of 2026 (193 finished games, nflverse closing line and price, no minimum edge): the backtest record per model and market.
+
+    Written once from scripts/experiments/by_year_table.py output; these are walk-forward numbers on finished games, not part of the live tracker.
+    """
+    if not BASELINE.exists():
+        return {}
+    b = pd.read_csv(BASELINE)
+    return {(r.model, r.kind): dict(w=int(r.w), l=int(r.l), p=int(r.p), roi=float(r.roi) / 100.0) for r in b.itertuples(index=False)}
+
+
 # ----------------------------------------------------------------------------- ledgers
 def load_shadow(shadow_dir: str | Path) -> dict[str, dict]:
     """game_id -> {model: {margin, total}} from the latest shadow file made at least 15 minutes before kickoff."""
@@ -208,18 +222,22 @@ def _upcoming_table(rows: list[dict]) -> str:
             f'<tbody>{"".join(body)}</tbody></table></div>')
 
 
+def _cell(rec: dict | None) -> str:
+    if not rec or (rec.get("n") == 0):
+        return '<td class="num">-</td>'
+    roi = "" if rec.get("roi") is None else " (%+.1f%%)" % (rec["roi"] * 100)
+    return f'<td class="num">{rec["w"]}-{rec["l"]}{"-%d" % rec["p"] if rec["p"] else ""}{roi}</td>'
+
+
 def _shadow_table(rows: list[dict]) -> str:
-    models = [m for m in ORDER if any(m in r["preds"] for r in rows)]
+    base = baseline()
+    models = [m for m in ORDER if any(m in r["preds"] for r in rows) or (m, "total") in base or (m, "spread") in base]
     body = []
     for m in models:
-        cells = []
-        for kind in ("total", "spread"):
-            rec = record(rows, m, kind)
-            roi = "" if rec["roi"] is None else "%+.1f%%" % (rec["roi"] * 100)
-            cells.append(f'<td class="num">{rec["w"]}-{rec["l"]}-{rec["p"]}</td><td class="num">{roi}</td>')
-        body.append(f'<tr><td>{html.escape(m)}</td>{cells[0]}{cells[1]}</tr>')
-    return ('<div class="scroll"><table><thead><tr><th>Model</th><th class="num">Over/under W-L-P</th><th class="num">ROI</th>'
-            '<th class="num">Spread W-L-P</th><th class="num">ROI</th></tr></thead>'
+        cells = "".join(_cell(base.get((m, k))) + _cell(record(rows, m, k)) for k in ("total", "spread"))
+        body.append(f'<tr><td>{html.escape(m)}</td>{cells}</tr>')
+    return ('<div class="scroll"><table><thead><tr><th>Model</th><th class="num">Over/under wk 1-13</th><th class="num">Over/under live</th>'
+            '<th class="num">Spread wk 1-13</th><th class="num">Spread live</th></tr></thead>'
             f'<tbody>{"".join(body)}</tbody></table></div>')
 
 
@@ -240,12 +258,16 @@ def race_html(rows: list[dict], stamp: str = "") -> str:
               + _panel(rows, SPREAD_MODEL, "spread", "Point spread: blend_rx3",
                        'Average of the ridge_v3 and xgb_v3 predicted margins.')
               + '</div>')
+    bl = baseline()
+    t, sp = bl.get((TOTAL_MODEL, "total")), bl.get((SPREAD_MODEL, "spread"))
     base = ('<p class="fine">For reference, weeks 1-13 of 2026 on the nflverse closing lines (finished-games backtest, not part of this tracker): '
-            'tabpfn_v2_wk 110-83 on over/unders and blend_rx3 97-89 on spreads.</p>')
+            f'{TOTAL_MODEL} {t["w"]}-{t["l"]} on over/unders and {SPREAD_MODEL} {sp["w"]}-{sp["l"]}-{sp["p"]} on spreads. Every model\'s weeks 1-13 record is in the table below.</p>'
+            if t and sp else "")
     ordered = [r for r in rows if not r["final"]] + [r for r in reversed(rows) if r["final"]]
     games = f'<h3 style="font-family:var(--display);margin:6px 0 0">Tracked games</h3>{_upcoming_table(ordered)}'
     shadow = ('<details class="fin"><summary>All shadow-tracked models so far (monitoring only, read at season end)</summary>'
-              f'<p class="fine">{n_final} games settled. Same rule for every row. Combination rows are equal-weight averages: c1 = ridge_v3 + xgb_v3 + tabpfn_v2, '
+              f'<p class="fine">Each cell is W-L with ROI (pushes added as a third number when there were any). "wk 1-13" is the finished-games record for weeks 1-13 of 2026 (193 games, nflverse closing line and price, a backtest, not part of the live test); "live" starts with week 14 and uses the page\'s DraftKings line. '
+              f'{n_final} live games settled. Same bet rule for every row. Combination rows are equal-weight averages: c1 = ridge_v3 + xgb_v3 + tabpfn_v2, '
               'c2 = xgb_v3 + tabpfn_v2, c3 = ridge_v3 + tabpfn_v2, c4 = three xgb_v3 variants, c5 = c4 + ridge_v3, c6 = c5 + tabpfn_v2; a trailing w uses the weekly TabPFN. '
               'tabpfn_v2 is one fit on 2017-2024. Some models give only a spread or only a total.</p>'
               f'{_shadow_table(rows)}</details>')
