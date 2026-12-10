@@ -648,3 +648,13 @@ results (2026 weeks 1-13, 193 games, weekly refit vs one fit): TabPFN totals 110
                    c3w 100-93 (-0.9%) / 92-94 (-5.4%); c6w 90-103 (-10.9%) / 93-93 (-4.3%).
 decision:          none; descriptive. Weekly refit changes little; TabPFN's totals result stays a single-season lead with a range that includes zero.
 ```
+
+```
+experiment_id:     20261210-by-year-01 (addendum 2, 2021-2024 weekly refit, GitHub Actions run 48553355708)
+status:            completed 2026-12-10 (all four seasons, 1,139 games; 2025 not read)
+results (totals, 2021-24 pooled, weekly vs one fit per season): TabPFN 569-557 (-2.8%) vs 568-558 (-2.9%); c1w 584-542 (-0.2%) vs c1 586-540 (+0.1%);
+                   c2w 589-537 (+0.6%) vs c2 594-532 (+1.5%); c3w 568-558 (-2.9%) vs c3 574-552 (-1.9%); c6w 592-534 (+1.1%) vs c6 589-537 (+0.6%).
+                   Every 95% range includes zero. Including 2026: c2w -0.0%, c6w -0.6%, TabPFN weekly -1.1%.
+                   Spreads, 2021-24 pooled: TabPFN weekly -6.1%, c1w -4.4%, c2w -5.6%, c3w -3.8%, c6w -3.7% (same size as the one-fit versions).
+decision:          none; descriptive. Refitting TabPFN weekly does not change the picture.
+```
