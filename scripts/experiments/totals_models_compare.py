@@ -32,52 +32,13 @@ from nfl_market.features.external import EXTERNAL_COLUMNS  # noqa: E402
 from nfl_market.features.weather import WEATHER_COLUMNS  # noqa: E402
 from nfl_market.models.ridge_model import WeatherRidge  # noqa: E402
 from nfl_market.models.runner import attach_outcomes, metrics_table, run_walkforward  # noqa: E402
-from nfl_market.models.xgb_model import XGBModel  # noqa: E402
+from nfl_market.models.xgb_model import WeatherXGB  # noqa: E402
 
 OOF = ROOT / "data" / "processed" / "step3_oof_predictions.parquet"
 OUT_DIR = ROOT / "data" / "processed"
 SEASONS = list(range(2015, 2025))
 CLEAN_SEASONS = (2015, 2022, 2023, 2024)
 INTERACTIONS = ("wx_wind_x_pass_epa", "wx_precip_x_off_epa", "wx_cold_x_off_epa")
-
-
-class WeatherXGB(XGBModel):
-    """XGBoost on the xgb_v2 features plus the five weather columns (same weather source rules as ridge_v3)."""
-
-    def __init__(self, model_id: str, params: dict | None = None):
-        super().__init__(params=params, model_id=model_id, extra=EXTERNAL_COLUMNS)
-        self.features = self.features + tuple(WEATHER_COLUMNS)
-        self.forecasts = None
-        self._wx = None
-
-    def _make(self, target, hp):
-        from xgboost import XGBRegressor
-
-        params = dict(self.params)
-        if params.get("objective") == "reg:pseudohubererror":
-            # pseudo-Huber starts from base_score and has bounded gradients: from the default 0.5 it cannot reach a
-            # total near 45 in 100 small steps (smoke test 2022: predictions ~720). Start at the a-priori league
-            # averages instead (total 45, home margin 2); not tuned on results. Deviation logged in the experiment.
-            params["base_score"] = 45.0 if target == "total" else 2.0
-        return XGBRegressor(**params)
-
-    def _weather(self):
-        if self._wx is None:
-            from nfl_market.features.weather import WeatherFeatures
-
-            self._wx = WeatherFeatures(forecasts=self.forecasts)
-        return self._wx
-
-    def _all_features(self, hist, rows):
-        return super()._all_features(hist, rows).join(self._weather().features(rows))
-
-    def _train_features(self, hist, rows):
-        saved, self._wx = self.forecasts, None
-        self.forecasts = None
-        try:
-            return super()._train_features(hist, rows)
-        finally:
-            self.forecasts, self._wx = saved, None
 
 
 class WeatherRidgeInt(WeatherRidge):
