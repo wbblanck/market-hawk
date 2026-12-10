@@ -215,8 +215,8 @@ def _shadow_table(rows: list[dict]) -> str:
         cells = []
         for kind in ("total", "spread"):
             rec = record(rows, m, kind)
-            cells.append(f'<td class="num">{rec["w"]}-{rec["l"]}-{rec["p"]}</td><td class="num">'
-                         f'{"" if rec["roi"] is None else f"{rec["roi"] * 100:+.1f}%"}</td>')
+            roi = "" if rec["roi"] is None else "%+.1f%%" % (rec["roi"] * 100)
+            cells.append(f'<td class="num">{rec["w"]}-{rec["l"]}-{rec["p"]}</td><td class="num">{roi}</td>')
         body.append(f'<tr><td>{html.escape(m)}</td>{cells[0]}{cells[1]}</tr>')
     return ('<div class="scroll"><table><thead><tr><th>Model</th><th class="num">Over/under W-L-P</th><th class="num">ROI</th>'
             '<th class="num">Spread W-L-P</th><th class="num">ROI</th></tr></thead>'
