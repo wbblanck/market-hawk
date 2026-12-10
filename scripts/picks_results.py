@@ -82,6 +82,7 @@ def load_ledger(picks_dir: str | Path) -> dict[str, dict]:
             slim = {k: g.get(k) for k in ("id", "away", "home", "kick", "fair_home_spread", "mkt_home_spread",
                                           "mkt_spread_odds", "fair_total", "mkt_total", "p_home", "explain")}
             slim["bets"] = [dict(b) for b in g["bets"]]
+            slim["cand"] = [dict(c) for c in g.get("cand") or []]  # DraftKings prices per side, for the shadow tracker
             slim["wx_under"] = dict(g["wx_under"]) if g.get("wx_under") else None
             slim["watch"] = [dict(w) for w in g.get("watch") or []]
             slim["early_total"] = dict(g["early_total"]) if g.get("early_total") else None

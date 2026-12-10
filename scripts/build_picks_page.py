@@ -29,6 +29,7 @@ import pandas as pd
 import matchup_context
 import picks_results
 import picks_theme
+import shadow_results
 from picks_theme import PAGE_CSS
 from nfl_market.data.games import load_games
 from nfl_market.markets import watch_list
@@ -388,7 +389,7 @@ def add_watch_list(games_out: list[dict], now: pd.Timestamp) -> int:
     return n
 
 
-def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: str = "", ctx=None) -> str:
+def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: str = "", ctx=None, race: str = "") -> str:
     now = pd.Timestamp.now(tz="UTC")
     sc_path = ROOT / "docs" / "results" / "step3_walkforward.md"
     scorecard = picks_theme.scorecard_html(sc_path.read_text()) if sc_path.exists() else ""
@@ -478,10 +479,13 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <title>Market Hawk</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
-<style>{PAGE_CSS}</style></head><body>{picks_theme.logo_defs()}<div class="wrap">
+<style>{PAGE_CSS}{shadow_results.RACE_CSS}</style></head><body>{picks_theme.logo_defs()}<div class="wrap">
 <header><p class="kicker">NFL paper picks</p><h1>Market Hawk</h1>
 <p class="sub">Where the model and the market disagree, game by game. Each strip below is one number line: the market is the teal bar, the model is the orange dot, and after the game the result lands as a dark diamond.</p>
 <p class="stamp">{html.escape(stamp)} Model ridge_v3 (with stadium weather forecasts) against DraftKings prices via ESPN. Paper bets are quarter-Kelly, capped at 1 unit on a 100-unit bankroll.</p></header>
+<nav class="tabs" role="tablist" aria-label="Page sections"><button type="button" role="tab" data-tab="picks" aria-selected="true">Picks</button>\
+<button type="button" role="tab" data-tab="race" aria-selected="false">Model race</button></nav>
+<div class="tabpane" id="tab-picks">
 <div class="warn"><b>Treat these as a test of the plumbing, not as betting advice.</b>
 <p>In the 2015 to 2024 backtest the model is a little better than the old one but still not better than the closing line. It now sees the stadium weather forecast, which made its totals more accurate in the backtest but did not beat the line. It sees nothing from the 2025 season (held out on purpose), and the injury data is whatever nflverse had at pricing time. Total bets are skipped on outdoor games forecast for 15+ mph wind or rain.</p>
 <p>Since Nov 29 the model's numbers are blended with the market before edges are worked out (the backtest showed its raw disagreement with the line is mostly noise): about 10% model near kickoff, up to about 30-45% six days out. "Model alone" shows the unblended number.</p></div>
@@ -505,7 +509,8 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <li>Spreads and totals both come from ridge_v3 (ridge_v2 plus stadium weather), trained on 1999 to 2024 plus completed 2026 games.</li>
 <li>Paper bets allow one spread bet per game plus one total. Moneylines are shown as info only (from Nov 29; earlier moneyline bets stay on the record), because underdog moneylines took almost every side pick before.</li>
 <li>Prices move. A quote older than 3 hours is too stale to stake by the model's own rules, and no bet can be recorded within 15 minutes of kickoff, so re-run before each kickoff.</li>
-</ul></div><script>{JS}</script></body></html>"""
+</ul></div>
+<div class="tabpane" id="tab-race" hidden>{race}</div></div><script>{JS}</script><script>{shadow_results.TAB_JS}</script></body></html>"""
 
 
 def _season(now: pd.Timestamp) -> int:
@@ -526,6 +531,7 @@ def main(argv=None) -> int:
     ap.add_argument("--db", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--picks-dir", default="/mnt/project-files/market-hawk/picks", help="folder of slate JSON files used to settle past picks")
+    ap.add_argument("--shadow-dir", default=shadow_results.SHADOW_DIR, help="weekly shadow ledger written by shadow_track.py (Model race tab)")
     ap.add_argument("--json", default=None, help="also write the per-game data (spreads, totals, bets, drivers)")
     a = ap.parse_args(argv)
     now = pd.Timestamp.now(tz="UTC")
@@ -545,7 +551,12 @@ def main(argv=None) -> int:
     ctx = matchup_context.Context(matchup_context.load_pbp(_season(now)))
     picks_results.CTX = ctx
     results = results_for(a.picks_dir, stamp)
-    Path(a.out).write_text(build(games_out, explain, stamp, results, ctx))
+    try:
+        race = shadow_results.race_for(a.picks_dir, a.shadow_dir, stamp)
+    except Exception as exc:  # noqa: BLE001  the tracker tab must never block the picks page
+        print(f"Model race tab skipped: {exc!r}")
+        race = shadow_results.RACE_START + '<p class="fine">The Model race tab could not be built on this refresh.</p>' + shadow_results.RACE_END
+    Path(a.out).write_text(build(games_out, explain, stamp, results, ctx, race))
     print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out)} paper bets, "
           f"{n_wx} weather unders, {n_wl} watch-list notes, {n_bl} blend-tracker games")
     return 0

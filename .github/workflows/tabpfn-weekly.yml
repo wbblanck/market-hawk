@@ -1,0 +1,72 @@
+name: TabPFN weekly refit (2021-2024)
+# Descriptive run 20261210-by-year-01 addendum 2: TabPFN v2 refit before every week of each season, one job per season.
+# Hugging Face is blocked from some cloud sandboxes, so the fits run here. Model outputs only (no odds) are committed.
+on:
+  push:
+    branches: [claude/project-thread-is8rvk]
+    paths:
+      - .github/workflows/tabpfn-weekly.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        season: [2021, 2022, 2023, 2024]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - name: Install (CPU torch first, then the pinned tabpfn)
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e . "tabpfn==10.3.0"
+      - name: nflverse schedule and panels (through 2024; 2025 is never downloaded)
+        run: |
+          python -c "from nfl_market.data.games import download_games; download_games(refresh=True)"
+          python -m nfl_market.data.nflverse_ext --last-season 2024
+      - name: Refit weekly ${{ matrix.season }}
+        env:
+          TABPFN_ALLOW_CPU_LARGE_DATASET: "true"
+        run: |
+          set -o pipefail
+          python scripts/experiments/tabpfn_weekly_run.py ${{ matrix.season }} 2>&1 | tee fit.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weekly-${{ matrix.season }}
+          path: |
+            data/processed/tabpfn_weekly_${{ matrix.season }}.parquet
+            fit.log
+
+  collect:
+    needs: fit
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: weekly-*
+          path: artifacts
+      - name: Commit the model outputs (no odds)
+        run: |
+          mkdir -p /tmp/keep && find artifacts -name '*.parquet' -exec cp {} /tmp/keep/ \;
+          find artifacts -name 'fit.log' | head -4 | wc -l
+          git config user.name "tabpfn-weekly"; git config user.email "tabpfn-weekly@users.noreply.github.com"
+          git fetch origin "${GITHUB_REF_NAME}" && git reset -q --hard FETCH_HEAD
+          mkdir -p docs/results/experiments/tabpfn_weekly && cp /tmp/keep/*.parquet docs/results/experiments/tabpfn_weekly/
+          git add docs/results/experiments/tabpfn_weekly
+          git commit -m "tabpfn-weekly: model outputs 2021-2024" || exit 0
+          for i in 1 2 3 4; do
+            git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            git fetch origin "${GITHUB_REF_NAME}" && git rebase FETCH_HEAD
+            sleep $((i*5))
+          done
+          exit 1
