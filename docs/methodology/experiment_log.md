@@ -605,3 +605,16 @@ code/command:      python scripts/experiments/top5_2026_report.py 2021
 status:            registered before scoring
 holdout:           2025 not read.
 ```
+
+```
+experiment_id:     20261210-by-year-01
+date:              2026-12-10, requested by Will ("break down each of the models and variants year by year from 2021 to 2026, yearly results and a total")
+what:              W-L-P and ROI per model per season for totals and spreads, seasons 2021-2024 and 2026 (weeks 1-13), plus the pooled total.
+                   2025 is the locked holdout and is NOT read; the table skips it and says so.
+models:            every single model and blend from the comparison (blends are equal-weight means); TabPFN rows exist for 2021-2024 only
+                   (no 2026 predictions); models without 2026 predictions (bayes_od_v1, constant_v1, xgb_v3_deep) show 2021-2024 only.
+bets:              side of the nflverse closing total/spread, 1 unit at the nflverse price (-110 if missing), pushes refunded, no minimum edge.
+decision rule:     none; descriptive only.
+code/command:      python scripts/experiments/by_year_table.py
+status:            registered before scoring
+```
