@@ -450,3 +450,28 @@ holdout:           2025 and 2026 not read
 note:              an earlier run (weather_forecast_backtest.md) had already scored xgb_wx on 2019-24; this run covers
                    2015-24 and adds the other variants
 ```
+
+```
+experiment_id:     20261210-blend-2026-backfill-01
+date:              2026-12-10 (plan written before the first scored run)
+question:          On the 2026 games already played, is the equal-weight ridge_v3 + xgb_v3 blend a better totals
+                   model than ridge_v3, and is it better as a paper bettor at the closing prices?
+why:               Will (2026-12-10) asked for a tracked blend; weeks before the tracker starts can be rebuilt because
+                   the Open-Meteo Previous Runs archive covers 2026 (checked for Buffalo 2026-09-10 and 2026-11-20..12-09;
+                   all 23 outdoor stadiums fetched in full) and nflverse has closing totals and prices for all of them.
+data:              2026 games weeks 1-13 that are final (193). Models trained walk-forward by week on 1999-2024 plus
+                   completed 2026 games (production behaviour; 2025 excluded as the holdout). Test rows use the archived
+                   day-ahead jma_gsm forecast over kickoff .. +3 h (4 hours), as in production; training rows use
+                   recorded weather. Un-anchored predictions, compared with the nflverse closing total.
+candidates:        ridge_v3, xgb_v3, blend_rx3 = mean(ridge_v3, xgb_v3). Nothing tuned.
+primary metric:    average absolute miss on the total, blend minus ridge_v3, paired by game, bootstrap by week.
+secondary:         1-unit paper totals at the nflverse closing over/under price on the model's side when the model is
+                   >= 1 point from the closing total (blend and ridge_v3 separately), and on every game.
+decision rule:     none. Descriptive only. 193 games give a standard error of about 0.065 on the paired miss
+                   difference, so a gap of 0.024 cannot be resolved; this is a sanity check on out-of-sample 2026 data,
+                   not a basis for adoption. Not pooled with the forward tracker (separate data, same models).
+holdout:           2025 and later holdout rows not read. 2026 is forward-only data; these games were not used for choosing
+                   or tuning any model.
+code/command:      scripts/experiments/blend_2026_backfill.py
+status:            planned
+```
