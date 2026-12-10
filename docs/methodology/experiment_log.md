@@ -576,3 +576,19 @@ amendment:         added after run 1 at Will's request ("we can't use tabpfn?"):
                    profit -0.5% to -0.8%. Report docs/results/learned_weights_with_tabpfn.md.
 holdout:           2025 not read.
 ```
+
+```
+experiment_id:     20261210-top5-2026-01
+date:              2026-12-10, requested by Will ("top 5 total and spread variants vs the top 5 we have right now, win/loss and ROI for 2026 so far")
+reading chosen:    "new" = the five best new variants from today's tests; "current" = the five best registered models. Chosen from the
+                   2015-2024 ranking (docs/results/model_comparison.md), fixed before any 2026 score of these models was read:
+                   totals new: blend_rx3, xgb_v3_huber, blend_rx2, xgb_v3_shallow, ridge_v3_int; current: ridge_v3, xgb_v2, ridge_v2, xgb_v1, ridge_v1
+                   spreads new: blend_rx2, blend_rxe3, blend_rx3, ridge_v3_int, xgb_v3_huber; current: ridge_v2, ridge_v3, xgb_v2, ridge_v1, kalman_gs_v1
+                   TabPFN is excluded (fit once a season, needs a CI run; it has no 2026 predictions).
+data charter:      2026 weeks 1-13 finished games; walk-forward by week; forecast weather (archived day-ahead Open-Meteo) for weather models;
+                   bets at nflverse closing line and price, no minimum edge.
+decision rule:     none; descriptive only. ~190 games means every ROI range is wide, so no model is adopted or dropped from this.
+code/command:      scripts/experiments/top5_2026_run.py then top5_2026_report.py
+status:            registered before scoring
+holdout:           2025 not read.
+```
