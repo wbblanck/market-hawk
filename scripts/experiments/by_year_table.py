@@ -31,7 +31,9 @@ def main() -> None:
     d = vt.load(); d = d[(d.season >= 2021) & (d.season <= 2024)]
     old = d[["game_id", "season", "model_id", "pred_total", "pred_margin"]]
     new = pd.concat([pd.read_parquet(ROOT / "data/processed/blend_2026_backfill.parquet"),
-                     pd.read_parquet(ROOT / "data/processed/top5_2026.parquet")], ignore_index=True)
+                     pd.read_parquet(ROOT / "data/processed/top5_2026.parquet"),
+                     pd.read_parquet(ROOT / "data/processed/rest_2026.parquet"),
+                     pd.read_parquet(ROOT / "data/processed/tabpfn_2026.parquet")], ignore_index=True)
     new = new[new.season == 2026][["game_id", "season", "model_id", "pred_total", "pred_margin"]]
     p = pd.concat([old, new], ignore_index=True).drop_duplicates(["game_id", "model_id"])
     g = load_games(); g = g[g.season.isin(SEASONS) & g.home_score.notna()][["game_id", "season", "home_score", "away_score"]]
@@ -72,8 +74,7 @@ def main() -> None:
           "1 unit at the nflverse price (-110 if missing), pushes refunded, no minimum edge; break-even win rate about 52.4%. "
           "Cells show W-L and ROI. **2025 is the locked holdout and is not read, so it is skipped.** 2026 = finished games, weeks 1-13, "
           "walk-forward by week with forecast weather for weather models. '2021-24 total' pools those four seasons for every model, so models are comparable; 'All incl. 2026' adds 2026 (only for models that have 2026 predictions); 95% ranges bootstrap season-weeks. "
-          "Rows with a dash have no predictions for that season (TabPFN and the combos c1-c6, which contain it, have no 2026 predictions; "
-          "bayes_od_v1, constant_v1 and xgb_v3_deep were not run for 2026). TabPFN is fit once a season, not weekly. "
+          "Rows with a dash have no predictions for that season (every model now has 2026 predictions; the TabPFN rows come from one fit on 2017-2024 for the whole 2026 season, not weekly refits, via scripts/experiments/tabpfn_2026_run.py). "
           "nflverse line = capture time unknown, close-like. Paper results.\n\n"]
     for kind, title in (("total", "Over/under"), ("spread", "Point spread")):
         md.append(f"## {title}\n\n| model | 2021 | 2022 | 2023 | 2024 | 2026 (wk 1-13) | 2021-24 total | 2021-24 95% range | All incl. 2026 | All incl. 2026, 95% range |\n|---|---|---|---|---|---|---|---|---|---|\n")

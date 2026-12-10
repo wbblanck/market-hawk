@@ -618,3 +618,13 @@ decision rule:     none; descriptive only.
 code/command:      python scripts/experiments/by_year_table.py
 status:            registered before scoring
 ```
+
+```
+experiment_id:     20261210-by-year-01 (addendum: 2026 for the models that had none)
+date:              2026-12-10, requested by Will ("backtest c2, blend_rx2, c4, c5, c6 on 2026 for totals and spread closing lines, plus any others not tested on 2026")
+what:              2026 weeks 1-13 predictions added for xgb_v3_deep, bayes_od_v1, constant_v1 (weekly walk-forward, scripts/experiments/rest_2026_run.py)
+                   and tabpfn_v2 (one fit on 2017-2024, 4 estimators, ridge_v3 features, forecast weather for test rows, scripts/experiments/tabpfn_2026_run.py;
+                   2025 not read; not refit weekly, so it never sees 2026 results). c1, c2, c3, c6 are the equal-weight means from the combos experiment.
+decision rule:     none; descriptive only. Same bets as before (nflverse closing line and price, no minimum edge).
+status:            completed 2026-12-10 (results in docs/results/by_year_table.md)
+```
