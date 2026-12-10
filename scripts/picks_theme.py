@@ -128,6 +128,11 @@ details.how ul{padding-left:18px}
 .srow .mk2{position:absolute;top:0;bottom:0;width:2px;background:var(--market)}
 .srow .vv{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right}
 .score h4{font-family:var(--display);font-size:1.02rem;margin:12px 0 4px}
+.srow.wide{grid-template-columns:7.4rem minmax(0,1fr) 6.6rem}
+.srow .band{position:absolute;top:3px;height:12px;background:var(--market-soft);border-radius:2px}
+table.sct{border-collapse:collapse;font-size:.78rem;font-variant-numeric:tabular-nums;width:100%}
+table.sct th,table.sct td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.scroll{overflow-x:auto}
 .heat{width:100%;border-collapse:separate;border-spacing:0 3px;font-variant-numeric:tabular-nums}
 .heat th{font-family:var(--mono);font-size:.64rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;font-weight:500;padding:0 6px 2px}
 .heat td{padding:6px;font-size:.88rem;vertical-align:middle;background:var(--card)}
@@ -331,6 +336,87 @@ def scorecard_html(md: str) -> str:
             '<div class="card"><p class="fine">Backtest over 2015 to 2024, about 2,700 games, each model re-fit week by week using only earlier games. '
             'Lower is better; the scale starts near the best score, so gaps look bigger than they are. '
             f'{verdict} ridge_v2, the model behind these picks, is highlighted.</p>' + "".join(blocks) + '</div></section>')
+
+
+def _plot(rows: list[tuple[str, float, str]], bench: float | None, lo: float, hi: float, me: str, band: tuple[float, float] | None = None) -> str:
+    """Dot plot rows: (name, value, label). ``bench`` is the teal line (nflverse line or break-even), ``band`` an optional shaded stretch."""
+    pos = lambda v: min(100.0, max(0.0, (v - lo) / (hi - lo) * 100))  # noqa: E731
+    out = []
+    for name, v, label in rows:
+        b = f'<div class="band" style="left:{pos(band[0]):.1f}%;width:{pos(band[1]) - pos(band[0]):.1f}%"></div>' if band else ""
+        mk = f'<div class="mk2" style="left:{pos(bench):.1f}%"></div>' if bench is not None else ""
+        cls = " me" if name == me else ""
+        out.append(f'<div class="srow wide{cls}"><span class="nm">{html.escape(name)}</span><div class="pl">{b}{mk}'
+                   f'<div class="pt" style="left:{pos(v):.1f}%"></div></div><span class="vv">{html.escape(label)}</span></div>')
+    return f'<div class="score">{"".join(out)}</div>'
+
+
+def model_scorecard_html(csv_text: str) -> str:
+    """All tracked models: average miss and win rate against the nflverse line (docs/results/model_scorecard.csv)."""
+    import io
+
+    import pandas as pd
+
+    d = pd.read_csv(io.StringIO(csv_text))
+    if d.empty:
+        return ""
+    ME = "ridge_v3"
+    per = {"p2124": ("2021 to 2024", "p2124"), "y2026": ("2026 weeks 1 to 13", "y2026")}
+
+    def miss_block(period: str, col: str, title: str) -> str:
+        x = d[d.period == period].dropna(subset=[col])
+        b = x[x.model == "nflverse_line"]
+        bench = float(b[col].iloc[0]) if len(b) else None
+        m = x[x.model != "nflverse_line"].sort_values(col)
+        vals = list(m[col]) + ([bench] if bench is not None else [])
+        lo, hi = min(vals) - 0.1, max(vals) + 0.1
+        rows = [(r.model, float(getattr(r, col)), f"{getattr(r, col):.2f}") for r in m.itertuples()]
+        return f'<h4>{title}</h4>' + _plot(rows, bench, lo, hi, ME)
+
+    def win_block(period: str, kind: str, title: str) -> str:
+        x = d[(d.period == period) & d[f"{kind}_w"].notna()]
+        rows, ns = [], []
+        for r in x.itertuples():
+            w, l = getattr(r, f"{kind}_w"), getattr(r, f"{kind}_l")
+            rows.append((r.model, 100.0 * w / (w + l), f"{100.0 * w / (w + l):.1f}% {int(w)}-{int(l)}"))
+            ns.append(w + l)
+        rows.sort(key=lambda t: -t[1])
+        n = max(ns) if ns else 1
+        half = 196.0 * math.sqrt(0.25 / n)
+        be = 100.0 / 1.909090909  # break-even at -110: 52.38%
+        lo, hi = min(44.0, min(v for _, v, _ in rows) - 1), max(60.0, max(v for _, v, _ in rows) + 1)
+        return f'<h4>{title}</h4>' + _plot(rows, be, lo, hi, ME, band=(50 - half, 50 + half))
+
+    def table() -> str:
+        names = list(d[d.period == "p2124"].sort_values("mae_total").model)
+        names = [n for n in names if n != "nflverse_line"]
+        cell = lambda r, k: ("-" if r is None or pd.isna(r.get(f"{k}_w")) else  # noqa: E731
+                             f'{int(r[f"{k}_w"])}-{int(r[f"{k}_l"])} ({r[f"{k}_roi"]:+.1f}%)')
+        body = []
+        for n in names:
+            a = d[(d.model == n) & (d.period == "p2124")].iloc[0].to_dict()
+            c = d[(d.model == n) & (d.period == "y2026")].iloc[0].to_dict()
+            f2 = lambda v: "-" if pd.isna(v) else "%.2f" % v  # noqa: E731
+            body.append(f'<tr><td>{html.escape(n)}</td><td>{f2(a["mae_margin"])}</td><td>{f2(c["mae_margin"])}</td><td>{cell(a, "spread")}</td><td>{cell(c, "spread")}</td>'
+                        f'<td>{f2(a["mae_total"])}</td><td>{f2(c["mae_total"])}</td><td>{cell(a, "total")}</td><td>{cell(c, "total")}</td></tr>')
+        return ('<div class="scroll"><table class="sct"><thead><tr><th>Model</th><th>Spread miss 21-24</th><th>2026</th><th>Spread W-L (ROI) 21-24</th><th>2026</th>'
+                '<th>Total miss 21-24</th><th>2026</th><th>Total W-L (ROI) 21-24</th><th>2026</th></tr></thead><tbody>' + "".join(body) + "</tbody></table></div>")
+
+    n24 = int(d[(d.period == "p2124") & (d.model == ME)].n.iloc[0])
+    n26 = int(d[(d.period == "y2026") & (d.model == ME)].n.iloc[0])
+    intro = (f'<p class="fine">Every model we have tested, scored on the same games: 2021 to 2024 ({n24:,} games) and 2026 weeks 1 to 13 ({n26} finished games). '
+             'Each model is refit week by week using only earlier games; 2025 is held out and never used. The teal line in the first two charts is the nflverse betting line scored the same way; '
+             f'in the win-rate charts it is the 52.4% break-even rate, and the shaded stretch is where a coin flip would land. {ME}, the model behind the picks, is highlighted. '
+             'The record counts 1 unit on each model\'s side of the nflverse closing line at its price, on every game. That line has no known capture time, so treat it as close-like.</p>')
+    main = (win_block("p2124", "spread", "Spread: win rate against the line, 2021 to 2024") + win_block("p2124", "total", "Total: win rate against the line, 2021 to 2024")
+            + miss_block("p2124", "mae_margin", "Spread: average miss in points, 2021 to 2024 (lower is better)")
+            + miss_block("p2124", "mae_total", "Total: average miss in points, 2021 to 2024 (lower is better)"))
+    more = ('<details class="fin"><summary>2026 weeks 1 to 13, same charts</summary>'
+            + win_block("y2026", "spread", "Spread: win rate against the line, 2026 weeks 1 to 13") + win_block("y2026", "total", "Total: win rate against the line, 2026 weeks 1 to 13")
+            + miss_block("y2026", "mae_margin", "Spread: average miss in points, 2026 weeks 1 to 13")
+            + miss_block("y2026", "mae_total", "Total: average miss in points, 2026 weeks 1 to 13") + '</details>')
+    tbl = '<details class="fin"><summary>Every number in one table</summary>' + table() + '</details>'
+    return ('<section aria-labelledby="sc"><h2 id="sc">How the models compare</h2><div class="card">' + intro + main + more + tbl + '</div></section>')
 
 
 # ---- team logos -------------------------------------------------------------

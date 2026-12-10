@@ -392,7 +392,9 @@ def add_watch_list(games_out: list[dict], now: pd.Timestamp) -> int:
 def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: str = "", ctx=None, race: str = "") -> str:
     now = pd.Timestamp.now(tz="UTC")
     sc_path = ROOT / "docs" / "results" / "step3_walkforward.md"
-    scorecard = picks_theme.scorecard_html(sc_path.read_text()) if sc_path.exists() else ""
+    all_path = ROOT / "docs" / "results" / "model_scorecard.csv"  # every tracked model, 2021-24 and 2026 wk 1-13 (Will, 2026-12-10)
+    scorecard = (picks_theme.model_scorecard_html(all_path.read_text()) if all_path.exists()
+                 else picks_theme.scorecard_html(sc_path.read_text()) if sc_path.exists() else "")
     cards, days = [], []
     for g in games_out:
         kick = pd.Timestamp(g["kick"])

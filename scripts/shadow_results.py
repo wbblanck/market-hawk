@@ -48,6 +48,7 @@ padding:8px 16px;border-radius:8px 8px 0 0;cursor:pointer;min-height:40px}
 .tabs button[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tabs button:focus-visible{outline:2px solid var(--model);outline-offset:2px}
 .tabpane[hidden]{display:none}
+.tabpane>*{min-width:0}
 .tabpane{display:grid;gap:22px;min-width:0}
 .race{display:grid;gap:14px}
 .race .two{display:grid;grid-template-columns:1fr;gap:14px}
