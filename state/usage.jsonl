@@ -78,3 +78,6 @@
 {"at": "2026-12-14T00:55:00.000148Z", "cost_estimate": 1, "last": "1", "mode": "close", "provider": "oddslink", "reason": "ok", "remaining": "977", "status": "called", "used": "23"}
 {"at": "2026-12-14T00:55:00.000148Z", "cost_estimate": 2, "last": "2", "mode": "close", "provider": "the_odds_api", "reason": "ok", "remaining": "482", "status": "called", "used": "18"}
 {"at": "2026-12-14T04:25:51.145105Z", "cost_estimate": 3, "last": "3", "mode": "early", "provider": "parlay_api", "reason": "ok", "remaining": "812", "status": "called", "used": "188"}
+{"at": "2026-12-15T00:50:00.000146Z", "cost_estimate": 3, "last": "3", "mode": "close", "provider": "parlay_api", "reason": "ok", "remaining": "799", "status": "called", "used": "201"}
+{"at": "2026-12-15T00:50:00.000146Z", "cost_estimate": 1, "last": "1", "mode": "close", "provider": "oddslink", "reason": "ok", "remaining": "976", "status": "called", "used": "24"}
+{"at": "2026-12-15T00:50:00.000146Z", "cost_estimate": 2, "last": "2", "mode": "close", "provider": "the_odds_api", "reason": "ok", "remaining": "480", "status": "called", "used": "20"}
