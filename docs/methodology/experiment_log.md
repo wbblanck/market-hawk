@@ -686,3 +686,25 @@ inputs:            tft_v1 uses ratings built from the closing lines of games alr
                    2025 not read.
 results so far:    docs/results/experiments/lgbm_tft_combine.md, xgb_version_check.md
 ```
+
+```
+experiment_id:     20261222-teaser-tracker-01
+date:              2026-12-22, approved by Will ("Yes")
+what:              forward paper tracker of six-point teaser legs through 3 and 7: underdogs +1.5 to +2.5 and favorites -7.5 to -8.5 on the page's DraftKings line, moved six points.
+                   Legs come from the latest slate saved at least 15 minutes before kickoff. Two-team teasers pair each week's legs in kickoff order; an odd last leg only counts as a leg.
+price:             -120 for two teams, assumed (not captured). Break-even 73.9% per leg. A pushed leg refunds the teaser unless the other leg loses.
+backtest:          nflverse closing lines, 545-165 (76.8%) in 2015-2024 plus 2026 weeks 1-15; 854-276 (75.6%) since 2003. The rule is Stanford Wong's and was not tuned here. 2025 not read.
+read:              legs against 73.9%, running on the page; judged no earlier than the end of the 2027 season, since a few weeks give only a few dozen legs.
+decision rule:     none; paper only and separate from the model's record. ridge_v3 stays the picks model.
+code:              src/nfl_market/markets/teasers.py, scripts/build_picks_page.py, scripts/picks_results.py
+status:            registered before the first tracked game
+```
+
+```
+experiment_id:     20261222-tabpfn-open-01
+date:              2026-12-22, approved by Will ("Yes")
+what:              TabPFN over/unders against Pinnacle's early number and close, 2026. Full plan: preregistration_tabpfn_open.md
+status:            completed 2026-12-22, both tests fail (docs/results/experiments/tabpfn_open_2026.md)
+result:            6 days out: 168 total bets, line CLV +0.24 vs naive -0.30, CLV-EV -2.2% [-3.5%], 79-86-3. 24 hours out: 158 bets, +0.29 vs -0.04, -2.1% [-2.7%], 89-65-4.
+decision:          no early TabPFN tracker; idea closed for 2026 data
+```

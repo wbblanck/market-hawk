@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: 'backfill, score, predict, or all (backfill then score)'
+        description: 'backfill, score, predict, all (backfill then score), or tabpfn (20261222-tabpfn-open-01; prints aggregates, stores nothing)'
         default: 'all'
       dry_run:
         description: 'backfill: only read /account (free), make no other call (true/false)'
@@ -85,8 +85,21 @@ jobs:
         if: env.TASK == 'predict'
         run: |
           python scripts/predict_open_week.py --out store/predictions/2026
+      - name: TabPFN early over/unders (preregistration_tabpfn_open.md; prints aggregates, stores nothing)
+        if: env.TASK == 'tabpfn'
+        run: |
+          set +e; python scripts/backfill_oddspapi.py --out out/oddspapi; rc=$?; set -e
+          T=out/oddspapi/pinnacle_ticks_2026.jsonl.gz
+          if [ $rc -ne 0 ] || [ ! -f $T ]; then
+            echo "backfill exit $rc: using the stored history (weeks 1-12)"
+            mkdir -p dec; T=dec/ticks.jsonl.gz
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in store/oddspapi/pinnacle_ticks_2026.jsonl.gz.enc \
+              -out $T -pass env:CAPTURE_PASSPHRASE
+          fi
+          python scripts/experiments/open_lines_tabpfn.py --ticks $T
+          rm -rf out dec
       - name: Commit to market-data
-        if: always()
+        if: always() && env.TASK != 'tabpfn'
         run: |
           rm -rf out dec
           cd store

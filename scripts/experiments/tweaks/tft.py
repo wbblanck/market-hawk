@@ -29,7 +29,7 @@ def data(d=None, w=None):
         d = pd.read_parquet(ROOT / "data/processed/tweak_table_oa.parquet")
         w = pd.read_parquet(ROOT / "data/processed/wx_2026_fc.parquet").set_index("game_id")
     d = d.copy()
-    feats = XGB_FEATS + [c for c in d.columns if c.startswith(("oa_", "mkt_"))]
+    feats = XGB_FEATS + [c for c in d.columns if c.startswith(("oa_", "mkt_", "qbm_"))]
     X = d[feats].astype(float).copy()
     Xt = X.copy(); m = (d.season == d.season.max()).to_numpy()
     Xt.loc[m, w.columns] = w.reindex(d.game_id[m]).to_numpy()        # test rows of the latest season: forecast weather
