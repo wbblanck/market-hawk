@@ -38,4 +38,4 @@ is written to `market-data`. 2025 is never requested.
 The feed's timestamps may lag a book by seconds; bet limits at US books are not known; whether Will has accounts at these books is not assumed.
 
 ## Deviations
-None yet.
+- 2026-12-22: the first run stopped itself before reading any price for scoring. Its quota check counted the three paid lookups as history calls. The check was fixed; no rule changed.

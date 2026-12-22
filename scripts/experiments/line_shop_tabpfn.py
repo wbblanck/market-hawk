@@ -149,6 +149,7 @@ def main() -> int:
     naive = {tid: ol.naive_predictions(games, played["kickoff_utc"] - lead) for tid, _, lead, _ in TESTS}
     todo = [m for m in (bf.map_fixture(f, sched, hold)[0] for f in fixtures) if m and m["game_id"] in played.index and m["game_id"] in preds["P1"].index]
     assert not is_holdout(pd.Series([m["game_id"] for m in todo])).any()
+    client.account()  # after the paid lookups, so the probe sees only the history calls
     before = guard.used
     books, why = allowed_books(client, todo[0]["fixture_id"])
     client.account()
