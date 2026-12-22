@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: 'backfill, score, predict, all (backfill then score), or tabpfn (20261222-tabpfn-open-01; prints aggregates, stores nothing)'
+        description: 'backfill, score, predict, all (backfill then score), tabpfn (20261222-tabpfn-open-01) or shop (20261222-line-shop-01); the last two print aggregates and store nothing'
         default: 'all'
       dry_run:
         description: 'backfill: only read /account (free), make no other call (true/false)'
@@ -98,8 +98,11 @@ jobs:
           fi
           python scripts/experiments/open_lines_tabpfn.py --ticks $T
           rm -rf out dec
+      - name: Line shopping across US books (preregistration_line_shop.md; prints aggregates, stores nothing)
+        if: env.TASK == 'shop'
+        run: python scripts/experiments/line_shop_tabpfn.py
       - name: Commit to market-data
-        if: always() && env.TASK != 'tabpfn'
+        if: always() && env.TASK != 'tabpfn' && env.TASK != 'shop'
         run: |
           rm -rf out dec
           cd store
