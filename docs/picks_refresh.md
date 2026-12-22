@@ -55,6 +55,8 @@ Covers the NFL games in the next 7 days. Stop and say exactly what failed rather
    (31 models); never place bets from it. It must run BEFORE step 7. If TabPFN, `tft_v1` or `xgb_v3_huber_35` fails, fix the cause and rerun, then delete
    the partial `shadow_*.json` from the failed run; only if it still cannot run, keep the partial file and say so.
 7. `python scripts/build_picks_page.py --db /tmp/picks.duckdb --out /tmp/picks.html --json /mnt/project-files/market-hawk/picks/slate_<YYYY-MM-DD>.json`.
+   The page also marks six-point teaser legs (`src/nfl_market/markets/teasers.py`), a paper tracker with its own line in
+   Results; say "teaser leg", never "bet".
    The JSON is the ledger that Results and the Model race tab settle from, so it must be written. Never overwrite an
    earlier slate file: if one for today exists, add a suffix (for example `_pm`). The page has a Picks tab (cards, "Why the
    model says this", Results, the status bar with refresh and results times) and a Model race tab. "How the models

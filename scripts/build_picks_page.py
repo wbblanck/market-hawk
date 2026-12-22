@@ -33,7 +33,7 @@ import scorecard_live
 import shadow_results
 from picks_theme import PAGE_CSS
 from nfl_market.data.games import download_games, load_games
-from nfl_market.markets import watch_list
+from nfl_market.markets import teasers, watch_list
 from nfl_market.models.explain import contributions, raw_facts, top_drivers
 
 ET = ZoneInfo("America/New_York")
@@ -390,6 +390,22 @@ def add_watch_list(games_out: list[dict], now: pd.Timestamp) -> int:
     return n
 
 
+def add_teaser_legs(games_out: list[dict], now: pd.Timestamp) -> int:
+    """Separate paper tracker (Will, 2026-12-22): six-point teaser legs through 3 and 7 (``nfl_market.markets.teasers``).
+
+    Kept apart from the model's bets (``teaser_leg``, its own record in Results). Not recorded inside 15 minutes of kickoff.
+    """
+    n = 0
+    for g in games_out:
+        if g.get("teaser_leg") or now >= pd.Timestamp(g["kick"]) - pd.Timedelta(minutes=15):
+            continue
+        leg = teasers.teaser_leg(g.get("mkt_home_spread"))
+        if leg:
+            g["teaser_leg"] = leg
+            n += 1
+    return n
+
+
 def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: str = "", ctx=None, race: str = "",
           n_final: int = 0, scorecard: str | None = None) -> str:
     now = pd.Timestamp.now(tz="UTC")
@@ -424,6 +440,11 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
             wxu += (f'<div class="bet"><span class="pick">{et["sel"].capitalize()} {et["line"]:g}</span> '
                     f'<span class="odds">{odds(et["odds"])}</span><span class="meta">Early total: model alone says '
                     f'{et["raw_total"]:.1f}; scored on whether the line moves our way by kickoff, tracked separately · 1 unit</span></div>')
+        tz = g.get("teaser_leg")
+        if tz:
+            wxu += (f'<div class="bet info"><span class="pick">{html.escape(pick_text("spread", tz["sel"], tz["teased"], g))}</span> '
+                    f'<span class="meta">Teaser leg: {html.escape(pick_text("spread", tz["sel"], tz["line"], g))} moved 6 points. '
+                    'Paper only, tracked separately from the model</span></div>')
         ml = [c for c in g.get("cand", []) if c["market"] == "moneyline" and c["ev"] >= 0.02]
         if ml and not any(b["market"] == "moneyline" for b in g["bets"]):
             c = max(ml, key=lambda z: z["ev"])
@@ -553,6 +574,7 @@ def main(argv=None) -> int:
     n_wx = add_weather_unders(games_out, forecasts, now)
     n_wl = add_watch_list(games_out, now)
     n_bl = add_blend_tracker(games_out, now)
+    n_tz = add_teaser_legs(games_out, now)
     stamp = f"Updated {now.astimezone(ET).strftime('%a %b %-d at %-I:%M %p ET')}."
     if a.json:
         Path(a.json).write_text(json.dumps([dict(g, explain=explain.get(g["id"])) for g in games_out], indent=1, default=str))
@@ -571,7 +593,7 @@ def main(argv=None) -> int:
         scorecard = None
     Path(a.out).write_text(build(games_out, explain, stamp, results, ctx, race, n_final, scorecard))
     print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out)} paper bets, "
-          f"{n_wx} weather unders, {n_wl} watch-list notes, {n_bl} blend-tracker games")
+          f"{n_wx} weather unders, {n_wl} watch-list notes, {n_bl} blend-tracker games, {n_tz} teaser legs")
     return 0
 
 

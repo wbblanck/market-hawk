@@ -89,6 +89,7 @@ def load_ledger(picks_dir: str | Path) -> dict[str, dict]:
             slim["watch"] = [dict(w) for w in g.get("watch") or []]
             slim["early_total"] = dict(g["early_total"]) if g.get("early_total") else None
             slim["blend_total"] = dict(g["blend_total"]) if g.get("blend_total") else None
+            slim["teaser_leg"] = dict(g["teaser_leg"]) if g.get("teaser_leg") else None
             seen.setdefault(g["id"], []).append((saved, slim))
     games: dict[str, dict] = {}
     for gid, recs in seen.items():
@@ -138,8 +139,12 @@ def grade(ledger: dict[str, dict], scores: pd.DataFrame) -> list[dict]:
                 if b:
                     res = settle("total", b["sel"], b["line"], margin, total)
                     bl[key] = dict(b, result=res, pnl=pnl_units(res, b.get("stake", 1.0), b["odds"]))
+        tz = None
+        if g.get("teaser_leg"):
+            b = g["teaser_leg"]
+            tz = dict(b, result=settle("spread", b["sel"], b["teased"], margin, total), week=int(gid.split("_")[1]), kick=g["kick"], id=gid)
         out.append(dict(g, home_score=hs, away_score=as_, margin=margin, total=total, graded_bets=bets, graded_wx=wx,
-                        graded_watch=wl, graded_early=et, graded_blend=bl))
+                        graded_watch=wl, graded_early=et, graded_blend=bl, graded_teaser=tz))
     return sorted(out, key=lambda r: r["kick"], reverse=True)
 
 
@@ -337,6 +342,27 @@ def blend_html(rows: list[dict]) -> str:
     return head + txt + 'A few games say nothing; the plan is to read it once after week 18.</p>'
 
 
+def teaser_html(rows: list[dict]) -> str:
+    """Separate record for the six-point teaser tracker (not part of the model's record above)."""
+    from nfl_market.markets import teasers
+
+    legs = [r["graded_teaser"] for r in rows if r.get("graded_teaser")]
+    head = ('<p class="fine"><b>Teasers</b> (separate test, started Dec 22): underdogs of +1.5 to +2.5 and favorites of -7.5 to -8.5, moved six points '
+            f'our way in two-team teasers. Each leg has to win {teasers.BREAK_EVEN * 100:.1f}% to break even at {teasers.ODDS}, a price we assume rather than record. ')
+    if not legs:
+        return head + f'None settled yet. Backtest, 2015-2024 and 2026 through week 15: {teasers.BACKTEST}.</p>'
+    n = lambda xs, k: sum(x == k for x in xs)  # noqa: E731
+    lr = [x["result"] for x in legs]
+    w, l, p = (n(lr, k) for k in ("win", "loss", "push"))
+    txt = f'Legs {w}-{l}' + (f'-{p}' if p else '') + (f' ({100 * w / (w + l):.1f}%)' if w + l else '') + '. '
+    pr = [teasers.settle_pair(a["result"], b["result"]) for a, b in teasers.pair_legs(legs)]
+    if pr:
+        u = sum(pnl_units(x, 1.0, teasers.ODDS) for x in pr)
+        txt += (f'Two-team teasers, paired in kickoff order each week: {n(pr, "win")}-{n(pr, "loss")}' + (f'-{n(pr, "push")}' if n(pr, "push") else '')
+                + f', {u:+.2f} units. ')
+    return head + txt + f'Backtest legs: {teasers.BACKTEST}.</p>'
+
+
 def _bet_detail(r: dict, b: dict) -> str:
     """One line for a dot on the Results chart: game, pick, price, outcome."""
     ko = pd.Timestamp(r["kick"]).tz_convert("America/New_York").strftime("%a %b %-d")
@@ -376,7 +402,7 @@ def results_html(rows: list[dict], stamp: str) -> str:
             '<p class="fine">A handful of games cannot say anything about the model. Read this as a progress note.</p>' + acc + '</div>'
             f'<div>{picks_theme.ledger_svg(pts_)}</div></div><div class="weeks">{tiles}</div>')
     cards = "".join(_card(r) for r in rows)
-    head += weather_under_html(rows) + watch_list_html(rows) + early_totals_html(rows) + blend_html(rows)
+    head += weather_under_html(rows) + watch_list_html(rows) + early_totals_html(rows) + blend_html(rows) + teaser_html(rows)
     return (f'{RESULTS_START}<section class="results"><h2>Results</h2>{head}'
             f'<details class="fin"><summary>Finished games ({s["n_games"]})</summary><div class="board">{cards}</div></details>'
             f'<p class="fine">Updated {html.escape(stamp.removeprefix("Updated ").rstrip("."))}. Final scores from nflverse. Bets are 1-unit paper stakes at the price recorded when the page was built.</p></section>{RESULTS_END}')
