@@ -11,7 +11,7 @@ for t in ("margin", "total"):
     d[f"blend_oa__{t}"] = (d[f"oa__{t}"] + d[f"xgb_huber_oa__{t}"]) / 2
 NAMES = [("ridge_v3", "Current picks model (ridge_v3)"), ("oa", "+ opponent-adjusted EPA"),
          ("mkt", "+ ratings from past betting lines"), ("oa_mkt", "+ both of the above"),
-         ("blend_oa", "Blend: ridge + XGBoost, both with EPA adjustment"), ("xgb_v3_huber", "XGBoost (huber) as rebuilt here"),
+         ("blend_oa", "Blend: ridge + XGBoost, both with EPA adjustment"), ("xgb_v3_huber", "XGBoost (huber)"),
          ("win10", "Train on last 10 seasons only"), ("wins", "Clip blowout scores in training")]
 tm = d.season.between(2015, 2024)
 fig, axes = plt.subplots(1, 2, figsize=(13, 4.8), sharey=True, dpi=160)

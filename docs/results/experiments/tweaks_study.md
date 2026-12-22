@@ -10,15 +10,15 @@ Bets: 1 unit at -110 on the model's side of the nflverse close, no minimum edge,
 ## Result
 
 **No tweak passes the pre-registered rule** (95% interval below zero on average miss, better in 7 of 10 seasons,
-not worse in 2026). Twelve candidates were tried plus two tuning grids, so a lone small pass would have been
-discounted anyway. The best ones shave 0.01-0.03 points off the average miss, against a gap to the closing line of
+not worse in 2026). Nine new candidates were tried (plus two references, xgb_v3_huber and blend_rx) and two tuning grids, so a lone small pass would have been
+discounted anyway. The best ones (`oa_mkt` on margin, the ridge + XGBoost blends on totals) shave about 0.03 points off the average miss, against a gap to the closing line of
 0.295 (margin) and 0.185 (total). No tweak's win rate is distinguishable from a coin flip.
 
 Candidates: `oa` opponent-adjusted EPA ratings (half-life 16 weeks, penalty 300, tuned on 2008-14); `mkt` ratings built
 from the closing lines of past games only (16 weeks, penalty 20, tuned on 2008-14); `oa_mkt` both; `bias2` add the last
 two seasons' average error; `win10` train on the last 10 seasons; `w6` recency-weighted rows; `wins` clip training scores
-at the 1st/99th percentile; `xgb_v3_huber` and `xgb_huber_oa` (XGBoost rebuilt on this bench, about 0.04 worse on total MAE than the
-production copy, so treat as approximate); `blend_rx` ridge_v3 + xgb_v3_huber; `blend_oa` ridge `oa` + `xgb_huber_oa`.
+at the 1st/99th percentile; `xgb_v3_huber` and `xgb_huber_oa` (run on xgboost
+3.4.1, which reproduces the published 10.132 / 10.612; see the version note below); `blend_rx` ridge_v3 + xgb_v3_huber; `blend_oa` ridge `oa` + `xgb_huber_oa`.
 
 ### Test seasons 2015-2024 (2,743 games)
 
@@ -32,10 +32,10 @@ production copy, so treat as approximate); `blend_rx` ridge_v3 + xgb_v3_huber; `
 | win10 | 10.143 | +0.028 [-0.011, +0.067] | 3/10 | 10.649 | +0.020 [-0.028, +0.068] | 7/10 | 1371-1298 (51.4%, ROI -1.9%) | 1364-1351 (50.2%, ROI -4.1%) |
 | w6 | 10.139 | +0.023 [-0.008, +0.055] | 2/10 | 10.646 | +0.017 [-0.022, +0.056] | 6/10 | 1347-1322 (50.5%, ROI -3.7%) | 1367-1348 (50.3%, ROI -3.9%) |
 | wins | 10.127 | +0.011 [-0.008, +0.032] | 6/10 | 10.626 | -0.003 [-0.007, +0.001] | 6/10 | 1344-1325 (50.4%, ROI -3.9%) | 1368-1347 (50.4%, ROI -3.8%) |
-| xgb_v3_huber | 10.146 | +0.031 [-0.024, +0.082] | 4/10 | 10.649 | +0.020 [-0.055, +0.096] | 5/10 | 1346-1323 (50.4%, ROI -3.7%) | 1390-1325 (51.2%, ROI -2.3%) |
-| xgb_huber_oa | 10.149 | +0.034 [-0.020, +0.084] | 4/10 | 10.651 | +0.023 [-0.053, +0.095] | 5/10 | 1347-1322 (50.5%, ROI -3.7%) | 1398-1317 (51.5%, ROI -1.7%) |
-| blend_rx | 10.109 | -0.006 [-0.034, +0.020] | 6/10 | 10.610 | -0.019 [-0.057, +0.019] | 7/10 | 1340-1329 (50.2%, ROI -4.2%) | 1384-1331 (51.0%, ROI -2.7%) |
-| blend_oa | 10.102 | -0.014 [-0.042, +0.013] | 6/10 | 10.602 | -0.027 [-0.066, +0.011] | 7/10 | 1345-1324 (50.4%, ROI -3.8%) | 1389-1326 (51.2%, ROI -2.3%) |
+| xgb_v3_huber | 10.132 | +0.016 [-0.037, +0.067] | 4/10 | 10.613 | -0.016 [-0.084, +0.050] | 8/10 | 1344-1325 (50.4%, ROI -3.9%) | 1393-1322 (51.3%, ROI -2.0%) |
+| xgb_huber_oa | 10.136 | +0.020 [-0.032, +0.071] | 4/10 | 10.633 | +0.004 [-0.065, +0.072] | 7/10 | 1350-1319 (50.6%, ROI -3.4%) | 1370-1345 (50.5%, ROI -3.7%) |
+| blend_rx | 10.104 | -0.012 [-0.039, +0.014] | 5/10 | 10.596 | -0.033 [-0.068, +0.002] | 8/10 | 1356-1313 (50.8%, ROI -3.0%) | 1376-1339 (50.7%, ROI -3.2%) |
+| blend_oa | 10.097 | -0.019 [-0.049, +0.010] | 6/10 | 10.597 | -0.032 [-0.069, +0.005] | 7/10 | 1356-1313 (50.8%, ROI -3.0%) | 1386-1329 (51.0%, ROI -2.5%) |
 
 ### 2026 weeks 1-15 forward (223 games)
 
@@ -49,23 +49,27 @@ production copy, so treat as approximate); `blend_rx` ridge_v3 + xgb_v3_huber; `
 | win10 | 9.743 | -0.058 | - | 11.243 | +0.081 | - | 103-113 (47.7%, ROI -9.0%) | 106-117 (47.5%, ROI -9.3%) |
 | w6 | 9.784 | -0.016 | - | 11.096 | -0.067 | - | 101-115 (46.8%, ROI -10.7%) | 110-113 (49.3%, ROI -5.8%) |
 | wins | 9.792 | -0.008 | - | 11.153 | -0.009 | - | 108-108 (50.0%, ROI -4.5%) | 101-122 (45.3%, ROI -13.5%) |
-| xgb_v3_huber | 9.966 | +0.165 | - | 11.179 | +0.017 | - | 104-112 (48.1%, ROI -8.1%) | 99-124 (44.4%, ROI -15.2%) |
-| xgb_huber_oa | 9.916 | +0.115 | - | 11.184 | +0.022 | - | 104-112 (48.1%, ROI -8.1%) | 104-119 (46.6%, ROI -11.0%) |
-| blend_rx | 9.800 | -0.000 | - | 11.128 | -0.034 | - | 105-111 (48.6%, ROI -7.2%) | 103-120 (46.2%, ROI -11.8%) |
-| blend_oa | 9.760 | -0.040 | - | 11.123 | -0.039 | - | 110-106 (50.9%, ROI -2.8%) | 102-121 (45.7%, ROI -12.7%) |
+| xgb_v3_huber | 9.904 | +0.104 | - | 11.116 | -0.046 | - | 105-111 (48.6%, ROI -7.2%) | 98-125 (43.9%, ROI -16.1%) |
+| xgb_huber_oa | 9.906 | +0.106 | - | 11.108 | -0.054 | - | 105-111 (48.6%, ROI -7.2%) | 100-123 (44.8%, ROI -14.4%) |
+| blend_rx | 9.780 | -0.020 | - | 11.098 | -0.065 | - | 107-109 (49.5%, ROI -5.4%) | 101-122 (45.3%, ROI -13.5%) |
+| blend_oa | 9.766 | -0.035 | - | 11.086 | -0.076 | - | 110-106 (50.9%, ROI -2.8%) | 100-123 (44.8%, ROI -14.4%) |
 
 ## Does a bigger disagreement with the line win more? (exploratory, 2015-2024, `edge_split.py`)
 
 Spreads: ridge_v3 wins 49.7% when it is within 1 point of the line, 49.5% at 1-2, 52.2% at 2-3 and 51.8% at 3 or more.
 `oa_mkt` at 3 or more points: 399-357 (52.8%, ROI +0.8%, n = 756, 95% range about 49-56%). Totals show no pattern
-(ridge_v3 48.2%, 53.1%, 48.9%, 50.7% by the same bins). "All three models agree" picks: spreads 50.8% vs 50.5% when they
-do not, totals 51.1% vs 47.9%. None of these is outside the coin-flip band after allowing for the number of cuts.
+(ridge_v3 48.2%, 53.1%, 48.9%, 50.7% by the same bins). "All three models agree" picks: spreads 51.0% vs 50.0% when they
+do not, totals 50.6% vs 49.4%. None of these is outside the coin-flip band after allowing for the number of cuts.
 
 ## What this does and does not say
 
 - Tweaks to training window, weighting, loss, bias, and adding two new kinds of rating each move accuracy by hundredths
-  of a point. The new ratings (`oa`, `mkt`) are the only consistent small gains (7-8 of 10 seasons on margin) and are
-  not enough to matter against the close.
+  of a point. The new ratings (`oa`, `mkt`) give small gains (together better in 8 of 10 seasons on margin, 6 of 10 on
+  totals), not enough to matter against the close.
+- **XGBoost version.** The first run of this study used xgboost 3.5.0 (released 2026-12-21), which changes pseudo-Huber results:
+  total MAE for xgb_v3_huber is 10.649 on 3.5.0 and 10.613 on 3.4.1 with identical code and data (production code gives the same
+  10.650 on 3.5.0). Over 6 seeds with season refits the gap is 10.672 vs 10.654. Squared-error models (xgb_v3, blend_rx3) are
+  identical on both versions in that check. `pyproject.toml` allows any version, so the shadow huber model will shift if it is refreshed on 3.5.0.
 - Not tested here (so no claim): travel and time-zone distance, referee crews, Next Gen Stats / FTN charting (only recent
   seasons), preseason win-total priors, line-movement features (needs forward capture).
 - Bench caveats: 2026 is graded against the nflverse close, not our saved DraftKings lines; archived forecast weather
