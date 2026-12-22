@@ -44,6 +44,7 @@ def update(page: str, picks_dir: str, now: pd.Timestamp, shadow_dir: str = sr.SH
     if sr.RACE_START in page and Path(shadow_dir).is_dir():
         race = sr.race_html(sr.load_rows(picks_dir, shadow_dir, scores), stamp)
         page = re.sub(re.escape(sr.RACE_START) + ".*?" + re.escape(sr.RACE_END), lambda m: race, page, flags=re.S)
+    page = pr.update_fresh(page, now, len(rows))
     finals = {r["id"]: pr.final_span(r) for r in rows}
 
     def tag(m):

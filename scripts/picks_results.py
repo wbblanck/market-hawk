@@ -17,6 +17,8 @@ import pandas as pd
 import picks_theme
 from nfl_market.markets.bet_log import pnl_units, settle
 
+FRESH_START = "<!--fresh-start-->"
+FRESH_END = "<!--fresh-end-->"
 RESULTS_START = "<!--results-start-->"
 RESULTS_END = "<!--results-end-->"
 
@@ -378,6 +380,50 @@ def results_html(rows: list[dict], stamp: str) -> str:
     return (f'{RESULTS_START}<section class="results"><h2>Results</h2>{head}'
             f'<details class="fin"><summary>Finished games ({s["n_games"]})</summary><div class="board">{cards}</div></details>'
             f'<p class="fine">Updated {html.escape(stamp.removeprefix("Updated ").rstrip("."))}. Final scores from nflverse. Bets are 1-unit paper stakes at the price recorded when the page was built.</p></section>{RESULTS_END}')
+
+
+#: The page is static HTML, so ages are worked out in the browser from the two timestamps. A game counts as
+#: "finished but not graded" 4 hours after kickoff; the refresh is called overdue after 4.5 days (the schedule is Sunday and
+#: Wednesday, so the longest normal gap is 4 days).
+FRESH_JS = """<script>(function(){
+function ago(ms){var m=Math.floor(ms/60000);if(m<2)return'just now';if(m<120)return m+' min ago';var h=Math.floor(m/60);
+if(h<48)return h+' hours ago';return Math.floor(h/24)+' days ago';}
+function run(){var b=document.getElementById('fresh');if(!b)return;var now=Date.now(),r=Date.parse(b.dataset.refreshed),c=Date.parse(b.dataset.checked);
+var ra=document.getElementById('fr-r'),ca=document.getElementById('fr-c');if(ra&&!isNaN(r))ra.textContent='('+ago(now-r)+')';
+if(ca&&!isNaN(c))ca.textContent='('+ago(now-c)+')';
+var msgs=[];if(!isNaN(r)&&now-r>4.5*864e5)msgs.push('The picks and odds on this page are '+Math.floor((now-r)/864e5)+' days old. A scheduled refresh was probably missed, so treat the lines and picks as out of date.');
+var open=0;[].forEach.call(document.querySelectorAll('.card[data-kick]'),function(k){var f=k.querySelector('.final');
+if(Date.parse(k.dataset.kick)+4*36e5<now&&f&&!f.textContent.trim())open++;});
+if(open)msgs.push(open+(open===1?' game has':' games have')+' finished but the result is not on this page yet.');
+var w=document.getElementById('fresh-warn');if(w){w.hidden=!msgs.length;w.textContent=msgs.join(' ');}}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run);else run();setInterval(run,60000);})();</script>"""
+
+
+def _et(ts: pd.Timestamp) -> str:
+    return pd.Timestamp(ts).tz_convert("America/New_York").strftime("%a %b %-d, %-I:%M %p ET")
+
+
+def fresh_html(refreshed: pd.Timestamp, checked: pd.Timestamp, n_final: int) -> str:
+    """Status bar under the page title: when the odds and picks were built and when results were last checked."""
+    refreshed, checked = pd.Timestamp(refreshed), pd.Timestamp(checked)
+    return (f'{FRESH_START}<p class="fine fresh" id="fresh" data-refreshed="{refreshed.isoformat()}" data-checked="{checked.isoformat()}">'
+            f'Odds and picks refreshed <b>{_et(refreshed)}</b> <span id="fr-r"></span> &middot; '
+            f'Results checked <b>{_et(checked)}</b> <span id="fr-c"></span> ({n_final} finished games graded)</p>'
+            f'<p class="warn" id="fresh-warn" hidden></p>{FRESH_JS}{FRESH_END}')
+
+
+def update_fresh(page: str, checked: pd.Timestamp, n_final: int) -> str:
+    """Rewrite the status bar of a built page with a new "results checked" time; leaves the refresh time alone.
+
+    A page built before the bar existed has no markers and is returned unchanged.
+    """
+    import re
+
+    m = re.search(r'id="fresh" data-refreshed="([^"]+)"', page)
+    if not m or FRESH_START not in page:
+        return page
+    bar = fresh_html(pd.Timestamp(m.group(1)), checked, n_final)
+    return re.sub(re.escape(FRESH_START) + ".*?" + re.escape(FRESH_END), lambda _: bar, page, flags=re.S)
 
 
 RESULTS_CSS = picks_theme.PAGE_CSS

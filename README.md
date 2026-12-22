@@ -8,7 +8,7 @@ NFL market intelligence. Standalone research platform for NFL pre-game spreads a
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev,mcp]"
+pip install -e ".[dev,mcp,models]"   # models = xgboost, needed by the v2/v3 model tests
 cp .env.example .env
 pytest
 python scripts/load_demo_data.py
@@ -46,7 +46,7 @@ All step-4 frames follow one contract, [`src/nfl_market/markets/interface.py`](s
 
 ```bash
 python -m nfl_market.data.nflverse_ext --last-season 2026  # nflverse play-by-play + injury panels (2025 skipped)
-python scripts/price_slate.py --as-of 2026-11-22T12:00Z      # fair spread/total/moneyline prices (ridge_v2) -> fair_prices
+python scripts/price_slate.py --as-of 2026-11-22T12:00Z      # fair spread/total/moneyline prices (default model ridge_v3) -> fair_prices
 python scripts/run_stacking.py                               # stack_v2 walk-forward -> docs/results/step4_stacking.md
 python scripts/run_market_backtest.py --model elo_v1         # benchmark vs nflverse lines (NOT CLV) -> docs/results/step4_markets.md
 ```
@@ -56,6 +56,11 @@ python scripts/run_market_backtest.py --model elo_v1         # benchmark vs nflv
 - `ridge_v2` / `xgb_v2` add nflverse EPA form and pre-game QB status (`features.external`; [data notes](docs/data_sources/nflverse.md), [backtest](docs/results/experiments/recommendations_backtest.md)). They are more accurate than v1 but, like every model here, add nothing beyond the closing line.
 - The 2025 holdout is refused by every writer. Forward 2026 prices therefore come from models trained without 2025.
 - Paper bets only: there is no wager placement code.
+
+## Picks page and its refresh
+The private paper-picks page (Picks and Model race tabs) is rebuilt twice a week and graded nightly by scheduled tasks. The steps,
+including the ridge_v3 out-of-fold cache (`scripts/oof_cache.py`), are in [`docs/picks_refresh.md`](docs/picks_refresh.md). The Streamlit
+dashboard and MCP server read the local DuckDB store (demo data until you load real quotes), not the page's slate ledger.
 
 ## Odds capture (GitHub Actions)
 `.github/workflows/capture-odds.yml` captures ParlayAPI (all books) and OddsLink (Pinnacle, Circa) on a request budget shared with NFL_ATS, and commits encrypted captures to the `market-data` branch. Setup (secrets `PARLAY_API_KEY`, `ODDS_LINK`, `CAPTURE_PASSPHRASE`, plus an external timer for close captures) is in [`docs/data_sources/odds_capture.md`](docs/data_sources/odds_capture.md).
