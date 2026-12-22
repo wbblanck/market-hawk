@@ -46,18 +46,21 @@ Covers the NFL games in the next 7 days. Stop and say exactly what failed rather
    forecasts for its totals. No total bets are recorded on outdoor games forecast for 15+ mph wind or 1+ mm of rain/snow
    by Open-Meteo, or for 15+ mph wind or a 50%+ average in-game chance of rain by NFLWeather; the output lists those games
    and any "forecast unavailable" ones. Say it as "moved to the weather-under tracker", not "blocked".
-6b. Model race shadow ledger (about 4 minutes): `pip install "scikit-learn<1.10" tabpfn==10.3.0` once (TabPFN 10.3.0
-   cannot import on scikit-learn 1.10; the huggingface.co weights download works from the sandbox), then
+6b. Model race shadow ledger (about 10 minutes, half of it training `tft_v1`): `pip install "scikit-learn<1.10" tabpfn==10.3.0` once (TabPFN 10.3.0
+   cannot import on scikit-learn 1.10; the huggingface.co weights download works from the sandbox; it also brings torch,
+   which `tft_v1` needs) and `pip install --no-deps --target /tmp/xgb35 xgboost==3.5.0` (a side copy used only by
+   `xgb_v3_huber_35`; the main install must stay below 3.5, because 3.5.0 changes what `xgb_v3_huber` predicts), then
    `python scripts/shadow_track.py --days 7 --weather-dir /tmp/weather --nflweather-dir /tmp/nflweather --out-dir /mnt/project-files/market-hawk/picks/shadow --no-refresh`
    (`--no-refresh` only because step 1 already refreshed the panels). It saves every tracked model's raw margin and total
-   (29 models); never place bets from it. It must run BEFORE step 7. If TabPFN fails, fix the cause and rerun, then delete
+   (31 models); never place bets from it. It must run BEFORE step 7. If TabPFN, `tft_v1` or `xgb_v3_huber_35` fails, fix the cause and rerun, then delete
    the partial `shadow_*.json` from the failed run; only if it still cannot run, keep the partial file and say so.
 7. `python scripts/build_picks_page.py --db /tmp/picks.duckdb --out /tmp/picks.html --json /mnt/project-files/market-hawk/picks/slate_<YYYY-MM-DD>.json`.
    The JSON is the ledger that Results and the Model race tab settle from, so it must be written. Never overwrite an
    earlier slate file: if one for today exists, add a suffix (for example `_pm`). The page has a Picks tab (cards, "Why the
    model says this", Results, the status bar with refresh and results times) and a Model race tab. "How the models
    compare" is built here too: the saved weeks 1-13 numbers plus every finished week since, scored from the shadow ledger
-   (`scripts/scorecard_live.py`, nflverse line; a week counts once every game in it is final).
+   (`scripts/scorecard_live.py`, nflverse line; a week counts once every game in it is final). `tft_v1` and `xgb_v3_huber_35`
+   joined on Dec 22, 2026, so their weeks 14-15 come from a backtest file and the page says so.
 8. Publish `/tmp/picks.html` with the Artifact tool to the existing URL. Files under /tmp cannot be attached, so copy the
    page to `/home/user/pub/index.html` first, and read the live artifact first to get its current version.
 

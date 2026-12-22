@@ -10,7 +10,9 @@ Rules (the same as the weeks 1-13 rows, so the two parts add up):
     no minimum edge, pushes refunded; a model that equals the line gets no bet on that game;
   * average miss is the mean absolute error of the predicted margin and total against the final score;
   * a week is counted only when every game of that week is final, so every model is compared on the same games;
-  * the numbers come from the saved pre-kickoff predictions, never from a refit after the fact. 2025 is never read.
+  * the numbers come from the saved pre-kickoff predictions, never from a refit after the fact, with one labelled exception:
+    models added to the list on 2026-12-22 (``LATE_MODELS``) had nothing saved for weeks 14-15, so those weeks come from their backtest
+    (``docs/results/shadow_backfill_2026.csv``) and the page says so. A saved number always wins. 2025 is never read.
 
 The Model race tab scores the same saved numbers against the DraftKings line shown on the page instead, so its live columns differ a little.
 """
@@ -34,6 +36,8 @@ SC_END = "<!--scorecard-end-->"
 BASE_CSV = ROOT / "docs" / "results" / "model_scorecard.csv"
 SEASON = 2026
 BASE_LAST_WEEK = 13  # weeks 1-13 are already in model_scorecard.csv
+BACKFILL_CSV = ROOT / "docs" / "results" / "shadow_backfill_2026.csv"
+LATE_MODELS = ("tft_v1", "xgb_v3_huber_35")  # added 2026-12-22; weeks 14-15 are a backtest
 NO_TOTAL = {"kalman_gs_v1"}  # gives a margin only
 
 
@@ -122,6 +126,17 @@ def merge_2026(base: pd.DataFrame, scored: pd.DataFrame) -> pd.DataFrame:
     return d
 
 
+def add_backfill(preds: dict[str, dict], csv: Path = BACKFILL_CSV) -> dict[str, dict]:
+    """``preds`` plus the backtested numbers of the models added late, only where a model has no saved number for that game."""
+    if not Path(csv).exists():
+        return preds
+    out = {g: dict(m) for g, m in preds.items()}
+    for r in pd.read_csv(csv).itertuples(index=False):
+        if r.game_id in out and r.model not in out[r.game_id]:
+            out[r.game_id][r.model] = {"margin": r.margin, "total": r.total}
+    return out
+
+
 def live_scorecard(shadow_dir: str | Path, games: pd.DataFrame, base_csv: Path = BASE_CSV) -> tuple[pd.DataFrame, int]:
     """(scorecard with 2026 updated through the last complete week, that last week). With no new weeks it is the base unchanged."""
     import shadow_results as sr
@@ -148,7 +163,7 @@ def live_scorecard(shadow_dir: str | Path, games: pd.DataFrame, base_csv: Path =
     if not have:
         return base, BASE_LAST_WEEK
     shadow = {gid: p for gid, p in allshadow.items() if _week(gid) in have}
-    return merge_2026(base, score_games(shadow, games, have)), have[-1]
+    return merge_2026(base, score_games(add_backfill(shadow), games, have)), have[-1]
 
 
 def merged_csv(shadow_dir: str | Path, games: pd.DataFrame) -> tuple[str, int]:
