@@ -43,7 +43,7 @@ def update(page: str, picks_dir: str, now: pd.Timestamp, shadow_dir: str = sr.SH
         if "--model" not in page:
             page = page.replace("</style>", pr.RESULTS_CSS + "</style>", 1)
     if sr.RACE_START in page and Path(shadow_dir).is_dir():
-        race = sr.race_html(sr.load_rows(picks_dir, shadow_dir, scores), stamp)
+        race = sr.race_html(sr.load_rows(picks_dir, shadow_dir, scores), stamp, sr.season_record(shadow_dir, scores))
         page = re.sub(re.escape(sr.RACE_START) + ".*?" + re.escape(sr.RACE_END), lambda m: race, page, flags=re.S)
     if Path(shadow_dir).is_dir():  # "How the models compare": add each week once every game in it is final
         page = sc.replace_section(page, sc.scorecard_section(shadow_dir, scores))
