@@ -55,7 +55,9 @@ Covers the NFL games in the next 7 days. Stop and say exactly what failed rather
 7. `python scripts/build_picks_page.py --db /tmp/picks.duckdb --out /tmp/picks.html --json /mnt/project-files/market-hawk/picks/slate_<YYYY-MM-DD>.json`.
    The JSON is the ledger that Results and the Model race tab settle from, so it must be written. Never overwrite an
    earlier slate file: if one for today exists, add a suffix (for example `_pm`). The page has a Picks tab (cards, "Why the
-   model says this", Results, the status bar with refresh and results times) and a Model race tab.
+   model says this", Results, the status bar with refresh and results times) and a Model race tab. "How the models
+   compare" is built here too: the saved weeks 1-13 numbers plus every finished week since, scored from the shadow ledger
+   (`scripts/scorecard_live.py`, nflverse line; a week counts once every game in it is final).
 8. Publish `/tmp/picks.html` with the Artifact tool to the existing URL. Files under /tmp cannot be attached, so copy the
    page to `/home/user/pub/index.html` first, and read the live artifact first to get its current version.
 
@@ -72,7 +74,8 @@ Grades finished games on the live page without a refit and without odds.
 2. Read the live page with the Artifact tool (read `index.html` of the page URL) so it is saved locally; note the path.
 3. `python scripts/update_results.py --page <saved file> --out /tmp/picks_results.html`. It reads the slate JSON ledger in
    `/mnt/project-files/market-hawk/picks/` and nflverse final scores, then rewrites the Results section, the Model race
-   tab, the Final tags and the "results checked" time in the status bar. If the picks folder does not exist, stop and say so.
+   tab, the "How the models compare" 2026 numbers (adds each week once every game in it is final), the Final tags and
+   the "results checked" time in the status bar. If the picks folder does not exist, stop and say so.
 4. If it graded the same number of finished games as the page already shows, do not republish: reply "No new results".
    Otherwise publish `/tmp/picks_results.html` to the existing URL (copy it to `/home/user/pub/index.html` first).
 
