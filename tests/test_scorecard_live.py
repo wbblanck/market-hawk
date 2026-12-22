@@ -104,3 +104,26 @@ def test_race_section_cannot_push_the_page_wider_than_a_phone():
     import shadow_results as sr
 
     assert "grid-template-columns:minmax(0,1fr)" in sr.RACE_CSS
+
+
+def test_backfill_only_fills_missing_models(tmp_path):
+    f = tmp_path / "b.csv"
+    f.write_text("game_id,model,margin,total\n2026_14_A0_H0,tft_v1,1.0,40.0\n2026_14_A0_H0,m1,9.0,9.0\n2026_16_X_Y,tft_v1,1.0,40.0\n")
+    out = sl.add_backfill(PREDS, f)
+    assert out["2026_14_A0_H0"]["tft_v1"] == {"margin": 1.0, "total": 40.0}
+    assert out["2026_14_A0_H0"]["m1"]["margin"] == 6.0  # a saved number is never replaced
+    assert set(out) == set(PREDS) and "tft_v1" not in PREDS["2026_14_A0_H0"]  # no new games, input untouched
+
+
+def test_late_models_have_every_row():
+    import shadow_results as sr
+
+    base = pd.read_csv(sl.BASE_CSV)
+    fill = pd.read_csv(sl.BACKFILL_CSV)
+    for m in sl.LATE_MODELS:
+        assert set(base[base.model == m].period) == {"p2124", "y2026"}
+        assert m in sr.ORDER and (m, "total") in sr.baseline() and (m, "spread") in sr.baseline()
+        x = fill[fill.model == m]
+        assert len(x) == 31 and x.game_id.is_unique and set(x.game_id.map(sl._week)) == {14, 15}
+        assert x[["margin", "total"]].notna().all().all()
+    assert "are a backtest, not saved before kickoff" in picks_theme.model_scorecard_html(base.to_csv(index=False), last_week=15)

@@ -674,3 +674,15 @@ caveat:            lines are DraftKings via ESPN at refresh time, not the nflver
 code:              src/nfl_market/models/tabpfn_model.py, scripts/shadow_track.py, scripts/shadow_results.py, "Model race" tab in scripts/build_picks_page.py
 status:            registered before the first tracked game (first shadow file 2026-12-10 17:55 UTC)
 ```
+
+```
+experiment_id:     20261222-shadow-tracker-02 (amends 20261210-shadow-tracker-01)
+date:              2026-12-22, requested by Will ("Keep the old and add the new", "Also add the tft model to the model list")
+what:              two models join the shadow ledger, 31 in all: tft_v1 (scripts/shadow_tft.py) and xgb_v3_huber_35 (xgb_v3_huber on xgboost 3.5.0).
+                   Every other model stays on xgboost below 3.5, so the 29 existing entries are unchanged. Paper only; ridge_v3 stays the picks model.
+backtested rows:   2021-24 and 2026 weeks 1-15 for both come from the walk-forward backtest, not from numbers saved before kickoff. The page says so.
+                   Live rows start with the first refresh that saves them.
+inputs:            tft_v1 uses ratings built from the closing lines of games already played (never the upcoming game's line). No other tracked model does.
+                   2025 not read.
+results so far:    docs/results/experiments/lgbm_tft_combine.md, xgb_version_check.md
+```

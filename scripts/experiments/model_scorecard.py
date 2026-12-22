@@ -69,6 +69,10 @@ def main() -> None:
                         row.update({f"{kind}_w": int(r.w), f"{kind}_l": int(r.l), f"{kind}_p": int(r.p), f"{kind}_roi": round(float(r.roi), 3)})
             rows.append(row)
     out = pd.DataFrame(rows)
+    # rows made elsewhere (tft_v1, xgb_v3_huber_35: scripts/experiments/tweaks/tracker_rows.py) are kept as they are
+    if OUT.exists():
+        old_csv = pd.read_csv(OUT)
+        out = pd.concat([out, old_csv[~old_csv.model.isin(set(out.model))]], ignore_index=True)
     for c in ("mae_margin", "mae_total"):
         out[c] = out[c].round(4)
     out.to_csv(OUT, index=False)

@@ -39,7 +39,7 @@ SHADOW_DIR = "/mnt/project-files/market-hawk/picks/shadow"
 #: shown in the shadow table, in this order (plain names, grouped)
 ORDER = ["ridge_v3", "ridge_v3_int", "ridge_v2", "ridge_v1", "xgb_v3", "xgb_v3_huber", "xgb_v3_shallow", "xgb_v3_deep", "xgb_v2",
          "xgb_v1", "blend_rx3", "blend_rx2", "blend_rxe3", "elo_v1", "kalman_gs_v1", "bayes_od_v1", "constant_v1", "tabpfn_v2",
-         "tabpfn_v2_wk", "c1", "c2", "c3", "c4", "c5", "c6", "c1w", "c2w", "c3w", "c6w"]
+         "tabpfn_v2_wk", "c1", "c2", "c3", "c4", "c5", "c6", "c1w", "c2w", "c3w", "c6w", "tft_v1", "xgb_v3_huber_35"]
 
 RACE_CSS = """
 .tabs{display:flex;gap:6px;border-bottom:2px solid var(--ink);padding-bottom:0}
@@ -310,7 +310,9 @@ def race_html(rows: list[dict], stamp: str = "", season: tuple[pd.DataFrame, int
     shadow = ('<details class="fin"><summary>All shadow-tracked models (read at season end)</summary>'
               f'<p class="fine">{how}Same bet rule for every row: 1 unit, every game, no minimum edge. Combination rows are equal-weight averages: c1 = ridge_v3 + xgb_v3 + tabpfn_v2, '
               'c2 = xgb_v3 + tabpfn_v2, c3 = ridge_v3 + tabpfn_v2, c4 = three xgb_v3 variants, c5 = c4 + ridge_v3, c6 = c5 + tabpfn_v2; a trailing w uses the weekly TabPFN. '
-              'tabpfn_v2 is one fit on 2017-2024. Some models give only a spread or only a total.</p>'
+              'tabpfn_v2 is one fit on 2017-2024. Some models give only a spread or only a total. '
+              'tft_v1 (a small Temporal Fusion Transformer) and xgb_v3_huber_35 (xgb_v3_huber on the newer xgboost 3.5) joined on Dec 22, 2026: their weeks 14-15 are a backtest, '
+              'not numbers saved before kickoff, and their live test starts with the first games saved after that.</p>'
               f'{_shadow_table(rows, season)}</details>')
     foot = f'<p class="fine">{html.escape(stamp)} Final scores from nflverse. Paper bets only.</p>' if stamp else ""
     return f'{RACE_START}<section class="race">{intro}{panels}{base}{games}{shadow}{foot}</section>{RACE_END}'

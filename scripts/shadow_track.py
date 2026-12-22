@@ -16,12 +16,18 @@ weights; if it cannot run, the other models are still saved and the failure is p
 Models: constant_v1, elo_v1, kalman_gs_v1, bayes_od_v1, ridge_v1/v2/v3, ridge_v3_int, xgb_v1/v2/v3 plus huber, shallow
 and deep variants, tabpfn_v2 (fit once on 2017-2024), tabpfn_v2_wk (refit on the previous 8 seasons plus finished games of
 this season), the blends blend_rx3/rx2/rxe3 and the equal-weight combinations c1-c6, c1w, c2w, c3w, c6w.
+Added 2026-12-22 at Will's request: tft_v1 (``shadow_tft.py``) and xgb_v3_huber_35, which is xgb_v3_huber on xgboost 3.5
+(3.5.0 changed the huber loss; every other model stays on the older version pinned in pyproject.toml). The second one runs in a
+separate process against a side install, ``pip install --no-deps --target /tmp/xgb35 xgboost==3.5.0``.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -37,6 +43,8 @@ from nfl_market.holdout import exclude_holdout
 BASE = ("constant_v1", "elo_v1", "kalman_gs_v1", "bayes_od_v1", "ridge_v1", "ridge_v2", "ridge_v3", "ridge_v3_int",
         "xgb_v1", "xgb_v2", "xgb_v3", "xgb_v3_huber", "xgb_v3_shallow", "xgb_v3_deep")
 TABPFN = ("tabpfn_v2", "tabpfn_v2_wk")
+TFT, XGB_NEW = "tft_v1", "xgb_v3_huber_35"
+XGB_NEW_SOURCE, XGB_NEW_VERSION = "xgb_v3_huber", "3.5."
 EXTERNAL = {"ridge_v2", "ridge_v3", "ridge_v3_int", "xgb_v2", "xgb_v3", "xgb_v3_huber", "xgb_v3_shallow", "xgb_v3_deep"}
 COMBOS = {
     "blend_rx3": ("ridge_v3", "xgb_v3"), "blend_rx2": ("ridge_v3", "xgb_v2"), "blend_rxe3": ("ridge_v3", "xgb_v3", "elo_v1"),
@@ -98,6 +106,30 @@ def combine(preds: dict[str, dict[str, tuple[float, float]]], parts: tuple[str, 
     return tuple(out)
 
 
+def xgb_new_predictions(a, as_of: pd.Timestamp) -> dict[str, tuple[float, float]]:
+    """xgb_v3_huber on the newer xgboost: this script again in a child process that imports the side install in ``--xgb-new-dir``."""
+    if not (Path(a.xgb_new_dir) / "xgboost").is_dir():
+        raise FileNotFoundError(f"no xgboost in {a.xgb_new_dir}")
+    with tempfile.TemporaryDirectory() as tmp:
+        cmd = [sys.executable, str(Path(__file__).resolve()), "--as-of", as_of.isoformat(), "--days", str(a.days), "--out-dir", tmp,
+               "--no-refresh", "--only", XGB_NEW_SOURCE]
+        for flag, v in (("--weather-dir", a.weather_dir), ("--nflweather-dir", a.nflweather_dir)):
+            cmd += [flag, v] if v else []
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(x for x in (a.xgb_new_dir, os.environ.get("PYTHONPATH")) if x))
+        r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+        files = list(Path(tmp).glob("shadow_*.json"))
+        if r.returncode or not files:
+            raise RuntimeError(f"child run failed: {(r.stderr or r.stdout)[-500:]}")
+        d = json.loads(files[0].read_text())
+    if not str(d["xgboost"]).startswith(XGB_NEW_VERSION):
+        raise RuntimeError(f"child run used xgboost {d['xgboost']}, not {XGB_NEW_VERSION}x")
+    if d["failed"]:
+        raise RuntimeError(str(d["failed"]))
+    nan = float("nan")
+    return {g["id"]: tuple(nan if g["preds"][XGB_NEW_SOURCE][k] is None else g["preds"][XGB_NEW_SOURCE][k] for k in ("margin", "total"))
+            for g in d["games"]}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--as-of", default=None, help="pricing time (UTC); default now")
@@ -106,7 +138,8 @@ def main(argv=None) -> int:
     ap.add_argument("--nflweather-dir", default=None)
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--no-refresh", action="store_true", help="use the cached nflverse panels as they are")
-    ap.add_argument("--only", default=None, help="comma-separated base models to run (testing)")
+    ap.add_argument("--only", default=None, help="comma-separated models to run (testing)")
+    ap.add_argument("--xgb-new-dir", default="/tmp/xgb35", help=f"folder holding the newer xgboost, for {XGB_NEW}")
     a = ap.parse_args(argv)
 
     import price_slate as ps
@@ -159,10 +192,34 @@ def main(argv=None) -> int:
         except Exception as exc:  # noqa: BLE001
             failed["tabpfn"] = repr(exc)
             print(f"TabPFN FAILED: {exc!r}", flush=True)
+    if not only or TFT in only:
+        t0 = time.time()
+        try:
+            import shadow_tft
+
+            preds[TFT] = shadow_tft.predict(games, as_of, upcoming, forecasts)
+            print(f"{TFT}: {time.time() - t0:.0f}s", flush=True)
+        except Exception as exc:  # noqa: BLE001
+            failed[TFT] = repr(exc)
+            print(f"{TFT} FAILED: {exc!r}", flush=True)
+    if not only or XGB_NEW in only:
+        t0 = time.time()
+        try:
+            preds[XGB_NEW] = xgb_new_predictions(a, as_of)
+            print(f"{XGB_NEW}: {time.time() - t0:.0f}s", flush=True)
+        except Exception as exc:  # noqa: BLE001
+            failed[XGB_NEW] = repr(exc)
+            print(f"{XGB_NEW} FAILED: {exc!r}", flush=True)
     for name, parts in COMBOS.items():
         if all(p in preds for p in parts):
             preds[name] = {g: combine(preds, parts, g) for g in upcoming["game_id"]}
-    out = dict(as_of=as_of.isoformat(), failed=failed, models=sorted(preds), games=[
+    try:
+        from importlib.metadata import version
+
+        xgb = version("xgboost")  # the first match on sys.path, so the child run reports the side install
+    except Exception:  # noqa: BLE001
+        xgb = None
+    out = dict(as_of=as_of.isoformat(), xgboost=xgb, failed=failed, models=sorted(preds), games=[
         dict(id=r.game_id, kick=pd.Timestamp(r.kickoff_utc).isoformat(),
              preds={m: dict(margin=None if not np.isfinite(v[r.game_id][0]) else round(v[r.game_id][0], 3),
                             total=None if not np.isfinite(v[r.game_id][1]) else round(v[r.game_id][1], 3))

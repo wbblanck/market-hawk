@@ -411,6 +411,8 @@ def model_scorecard_html(csv_text: str, last_week: int = 13) -> str:
              f'in the win-rate charts it is the 52.4% break-even rate, and the shaded stretch is where a coin flip would land. {ME}, the model behind the picks, is highlighted. '
              'The record counts 1 unit on each model\'s side of the nflverse closing line at its price, on every game. That line has no known capture time, so treat it as close-like.'
              + ('' if last_week <= 13 else f' Weeks 1 to 13 are a backtest of finished games. Week 14 on is scored from the numbers each model saved before kickoff, against the same nflverse line, and a week is added once every game in it is final (through week {last_week} now).')
+             + (' tft_v1 (a small Temporal Fusion Transformer) and xgb_v3_huber_35 (xgb_v3_huber on the newer xgboost 3.5) joined the list on Dec 22, 2026, so their numbers through week 15 are a backtest, not saved before kickoff.'
+                if (d.model == "tft_v1").any() else '')
              + '</p>')
     main = (win_block("p2124", "spread", "Spread: win rate against the line, 2021 to 2024") + win_block("p2124", "total", "Total: win rate against the line, 2021 to 2024")
             + miss_block("p2124", "mae_margin", "Spread: average miss in points, 2021 to 2024 (lower is better)")
