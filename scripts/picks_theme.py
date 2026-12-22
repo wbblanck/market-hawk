@@ -26,6 +26,7 @@ h2{font-family:var(--display);font-weight:600;font-size:1.45rem;margin:0 0 8px;l
 .kicker{font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--model);margin:0 0 8px;font-weight:500}
 .sub{color:var(--ink-2);margin:10px 0 0;max-width:62ch}
 .stamp{font-family:var(--mono);font-size:.76rem;color:var(--muted);margin-top:8px}
+.fresh{margin:6px 0 0}.fresh b{color:var(--ink);font-weight:600}#fresh-warn{margin-top:8px}
 .warn{background:var(--warn-bg);color:var(--warn-fg);border-radius:6px;padding:12px 14px;max-width:82ch;font-size:.92rem}
 .warn b{display:block;margin-bottom:2px}.warn p{margin:6px 0 0}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.82rem;color:var(--ink-2);align-items:center}
@@ -351,8 +352,10 @@ def _plot(rows: list[tuple[str, float, str]], bench: float | None, lo: float, hi
     return f'<div class="score">{"".join(out)}</div>'
 
 
-def model_scorecard_html(csv_text: str) -> str:
-    """All tracked models: average miss and win rate against the nflverse line (docs/results/model_scorecard.csv)."""
+def model_scorecard_html(csv_text: str, last_week: int = 13) -> str:
+    """All tracked models: average miss and win rate against the nflverse line (docs/results/model_scorecard.csv).
+
+    ``last_week`` is the last 2026 week in the 2026 rows (13 in the saved file; scorecard_live.py adds later finished weeks)."""
     import io
 
     import pandas as pd
@@ -361,8 +364,7 @@ def model_scorecard_html(csv_text: str) -> str:
     if d.empty:
         return ""
     ME = "ridge_v3"
-    per = {"p2124": ("2021 to 2024", "p2124"), "y2026": ("2026 weeks 1 to 13", "y2026")}
-
+    
     def miss_block(period: str, col: str, title: str) -> str:
         x = d[d.period == period].dropna(subset=[col])
         b = x[x.model == "nflverse_line"]
@@ -404,17 +406,19 @@ def model_scorecard_html(csv_text: str) -> str:
 
     n24 = int(d[(d.period == "p2124") & (d.model == ME)].n.iloc[0])
     n26 = int(d[(d.period == "y2026") & (d.model == ME)].n.iloc[0])
-    intro = (f'<p class="fine">Every model we have tested, scored on the same games: 2021 to 2024 ({n24:,} games) and 2026 weeks 1 to 13 ({n26} finished games). '
+    intro = (f'<p class="fine">Every model we have tested, scored on the same games: 2021 to 2024 ({n24:,} games) and 2026 weeks 1 to {last_week} ({n26} finished games). '
              'Each model is refit week by week using only earlier games; 2025 is held out and never used. The teal line in the first two charts is the nflverse betting line scored the same way; '
              f'in the win-rate charts it is the 52.4% break-even rate, and the shaded stretch is where a coin flip would land. {ME}, the model behind the picks, is highlighted. '
-             'The record counts 1 unit on each model\'s side of the nflverse closing line at its price, on every game. That line has no known capture time, so treat it as close-like.</p>')
+             'The record counts 1 unit on each model\'s side of the nflverse closing line at its price, on every game. That line has no known capture time, so treat it as close-like.'
+             + ('' if last_week <= 13 else f' Weeks 1 to 13 are a backtest of finished games. Week 14 on is scored from the numbers each model saved before kickoff, against the same nflverse line, and a week is added once every game in it is final (through week {last_week} now).')
+             + '</p>')
     main = (win_block("p2124", "spread", "Spread: win rate against the line, 2021 to 2024") + win_block("p2124", "total", "Total: win rate against the line, 2021 to 2024")
             + miss_block("p2124", "mae_margin", "Spread: average miss in points, 2021 to 2024 (lower is better)")
             + miss_block("p2124", "mae_total", "Total: average miss in points, 2021 to 2024 (lower is better)"))
-    more = ('<details class="fin"><summary>2026 weeks 1 to 13, same charts</summary>'
-            + win_block("y2026", "spread", "Spread: win rate against the line, 2026 weeks 1 to 13") + win_block("y2026", "total", "Total: win rate against the line, 2026 weeks 1 to 13")
-            + miss_block("y2026", "mae_margin", "Spread: average miss in points, 2026 weeks 1 to 13")
-            + miss_block("y2026", "mae_total", "Total: average miss in points, 2026 weeks 1 to 13") + '</details>')
+    more = (f'<details class="fin"><summary>2026 weeks 1 to {last_week}, same charts</summary>'
+            + win_block("y2026", "spread", f"Spread: win rate against the line, 2026 weeks 1 to {last_week}") + win_block("y2026", "total", f"Total: win rate against the line, 2026 weeks 1 to {last_week}")
+            + miss_block("y2026", "mae_margin", f"Spread: average miss in points, 2026 weeks 1 to {last_week}")
+            + miss_block("y2026", "mae_total", f"Total: average miss in points, 2026 weeks 1 to {last_week}") + '</details>')
     tbl = '<details class="fin"><summary>Every number in one table</summary>' + table() + '</details>'
     return ('<section aria-labelledby="sc"><h2 id="sc">How the models compare</h2><div class="card">' + intro + main + more + tbl + '</div></section>')
 

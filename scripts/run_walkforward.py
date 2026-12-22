@@ -5,6 +5,13 @@ docs/results/step3_walkforward.md. Never reads the 2025 holdout (the loader
 drops it) and leaves the in-progress 2026 season out.
 
     python scripts/run_walkforward.py [--seasons 2015-2024] [--bootstrap 2000]
+
+Fast path for the picks refresh (it only needs ridge_v3's out-of-fold rows to fit the outcome distributions):
+
+    python scripts/run_walkforward.py --models ridge_v3 --oof-only --out data/processed/step3_oof_predictions.parquet
+
+``--oof-only`` skips the metrics, bootstrap and ``docs/results/step3_walkforward.md``. Use ``scripts/oof_cache.py`` to
+reuse the result between refreshes.
 """
 from __future__ import annotations
 
@@ -118,7 +125,12 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seasons", default="2015-2024")
     ap.add_argument("--bootstrap", type=int, default=2000)
+    ap.add_argument("--models", default=None,
+                    help="comma-separated model ids to run (default: all); needs --oof-only because the report compares with elo_v1")
+    ap.add_argument("--oof-only", action="store_true", help="write only the OOF predictions parquet; no report")
+    ap.add_argument("--out", default=None, help=f"OOF parquet path (default {OUT_PRED})")
     args = ap.parse_args()
+    out_pred = Path(args.out) if args.out else OUT_PRED
     seasons = parse_seasons(args.seasons)
     if max(seasons) >= 2025:
         raise SystemExit("2025 is the locked holdout and 2026 is forward-only: test seasons must be <= 2024")
@@ -128,12 +140,24 @@ def main() -> None:
     games = games[games.season <= max(seasons)].reset_index(drop=True)   # 2026 never enters
     models = [ConstantModel(), EloModel(), KalmanMarginModel(), BayesianStrengthModel(), RidgeModel(), XGBModel(),
               ridge_v2(), xgb_v2(), ridge_v3()]
+    if args.models:
+        if not args.oof_only:
+            raise SystemExit("--models needs --oof-only (the full report compares every model with elo_v1)")
+        want = [m.strip() for m in args.models.split(",") if m.strip()]
+        unknown = sorted(set(want) - {m.model_id for m in models})
+        if unknown:
+            raise SystemExit(f"unknown model ids: {unknown}")
+        models = [m for m in models if m.model_id in want]
     preds = run_walkforward(games, models, seasons, verbose=True)
     runtime = time.time() - t0
     timing = preds.attrs.get("fit_predict_seconds", {})
-    OUT_PRED.parent.mkdir(parents=True, exist_ok=True)
+    out_pred.parent.mkdir(parents=True, exist_ok=True)
     preds.attrs = {}   # keep run timings out of the file so its checksum is reproducible
-    preds.to_parquet(OUT_PRED, index=False)
+    preds.to_parquet(out_pred, index=False)
+    if args.oof_only:
+        print(json.dumps({"runtime_s": round(runtime, 1), "n_pred_rows": len(preds), "models": sorted(preds.model_id.unique()),
+                          "pred_sha256": sha256(out_pred)}, indent=1))
+        return
 
     ft = fold_table(games, seasons)
     fold_m = metrics_table(preds, games, by=("model_id", "fold_id"))
@@ -193,7 +217,7 @@ def main() -> None:
              rep_pool_n, orig_3, runtime, timing, args.bootstrap)
     summary = {"runtime_s": round(runtime, 1), "n_pred_rows": len(preds),
                "pooled": pooled[["model_id", "n_games", "mae_margin", "mae_total", "logloss_win"]].round(4).to_dict("records"),
-               "pred_sha256": sha256(OUT_PRED)}
+               "pred_sha256": sha256(out_pred)}
     print(json.dumps(summary, indent=1, default=str))
 
 
