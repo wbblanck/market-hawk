@@ -704,5 +704,7 @@ status:            registered before the first tracked game
 experiment_id:     20261222-tabpfn-open-01
 date:              2026-12-22, approved by Will ("Yes")
 what:              TabPFN over/unders against Pinnacle's early number and close, 2026. Full plan: preregistration_tabpfn_open.md
-status:            registered and pushed before scoring
+status:            completed 2026-12-22, both tests fail (docs/results/experiments/tabpfn_open_2026.md)
+result:            6 days out: 168 total bets, line CLV +0.24 vs naive -0.30, CLV-EV -2.2% [-3.5%], 79-86-3. 24 hours out: 158 bets, +0.29 vs -0.04, -2.1% [-2.7%], 89-65-4.
+decision:          no early TabPFN tracker; idea closed for 2026 data
 ```
