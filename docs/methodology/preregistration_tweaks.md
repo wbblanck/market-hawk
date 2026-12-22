@@ -31,3 +31,13 @@ bootstrap over season-weeks, 2000 draws. Secondary: W-L and ROI against the nflv
 test seasons **and** it is not worse on 2026 weeks 1-15. Win rate over ~2,700 games cannot separate a 1 point edge
 (standard error about 1 point), so win rate is reported but is not the pass rule. The number of candidates tried is
 reported so a lone pass can be discounted.
+
+## Addendum: LightGBM and TFT (2026-12-22, requested by Will, written before either was scored on 2015-2024)
+
+- `lgbm`: LightGBM on the xgb_v3 features plus the `oa` and `mkt` columns, weekly refits. Settings chosen on 2008-2014 (18 tried):
+  4 leaves, 100 trees, learning rate 0.03, at least 100 games per leaf.
+- `tft`: compact Temporal Fusion Transformer (`tweaks/tft.py`): each team's last 16 games as sequences plus the same
+  pre-game features as `lgbm`; refit once per season; 5 seeds averaged. Hidden size (8, 16) and dropout (0.1, 0.3) chosen on 2008-2014.
+- Equal-weight blends: `r_lgbm` = `oa_mkt` + `lgbm`; `r_tft` = `oa_mkt` + `tft`; `r_lgbm_tft` = all three.
+- Same metrics and pass rule (against ridge_v3). `oa_mkt` and `blend_rx` were already scored, so differences from them are
+  reported too: a blend must also beat its own ridge part to show that LightGBM or TFT adds something.
