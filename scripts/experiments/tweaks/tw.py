@@ -46,7 +46,7 @@ def xgb_make(**kw):
 
 
 def walk(d, make, feats, target, seasons, *, weight_fn=None, y_fn=None, alpha_grid=None, tr_filter=None,
-         origin="week", post_fn=None):
+         origin="week", post_fn=None, xtest=None):
     """Return a Series of out-of-sample predictions indexed like d for games in ``seasons``.
     make(alpha_or_None) -> sklearn-like estimator. weight_fn(train_df, S)-> sample weights.
     y_fn(df)->training target (default d[target]). tr_filter(train_df, S)->bool mask. origin 'week' or 'season'."""
@@ -94,7 +94,11 @@ def walk(d, make, feats, target, seasons, *, weight_fn=None, y_fn=None, alpha_gr
                 m.fit(Xtr, ytr, **{m.steps[-1][0] + "__sample_weight": sw})
             else:
                 m.fit(Xtr, ytr, sample_weight=sw)
-            p = m.predict(X_all[wk])
+            Xte = X_all[wk]
+            if xtest is not None:
+                Xte = Xte.copy(); cols = [c for c in xtest.columns if c in Xte.columns]
+                xt = xtest.loc[wk, cols]; rm = xt.notna().any(axis=1).to_numpy(); Xte.loc[rm, cols] = xt[rm].to_numpy()
+            p = m.predict(Xte)
             pred[wk] = p if post_fn is None else post_fn(p, d[wk])
     return pred
 

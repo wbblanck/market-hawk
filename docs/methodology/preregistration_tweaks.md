@@ -18,6 +18,13 @@ ridge_v3 (margin MAE 10.116 vs 10.119, total 10.629 vs 10.631, 2015-2024). 2025 
 4. `wins`: train on margin and total clipped at the training set's 1st/99th percentiles.
 5. `xgb_huber_oa`: xgb_v3_huber plus the `oa` columns; `blend_oa`: equal mean of 1 and 5.
 
+6. `mkt` (added before any 2015-2024 scoring of it): ridge_v3 plus market-history ratings: team strength implied by the
+   closing lines of PAST games only (weighted ridge of spread_line and total_line on team effects as of each week, the
+   current game's own line never used). Half-life and penalty chosen on 2008-2014 only: half-life 16 weeks, penalty 20
+   (grid 8/16/32 x 1/5/20). `oa_mkt`: ridge_v3 with both the `oa` and `mkt` columns. This breaks the repo rule that the
+   nflverse line is never a feature, so it is research only: a past game's line is a legitimate input (the game is
+   over), but the nflverse capture time is unknown.
+
 **Metrics.** Primary: average miss (MAE) against results, paired difference vs ridge_v3 (margin and total separately),
 bootstrap over season-weeks, 2000 draws. Secondary: W-L and ROI against the nflverse close (-110, no minimum edge).
 **Recommend a tweak only if** its MAE difference has a 95% interval below zero **and** it is better in at least 7 of 10
