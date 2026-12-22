@@ -713,5 +713,7 @@ decision:          no early TabPFN tracker; idea closed for 2026 data
 experiment_id:     20261222-line-shop-01
 date:              2026-12-22, asked by Will ("What if we line shop or take the pick on a book with a better price?")
 what:              the bets of 20261222-tabpfn-open-01 re-graded at the best main line across DraftKings, FanDuel, BetMGM, Caesars and bet365. Full plan: preregistration_line_shop.md
-status:            registered and pushed before any other book's price history was requested
+status:            completed 2026-12-22, both tests fail (docs/results/experiments/line_shop_2026.md)
+result:            shopped over/unders: 6 days out CLV-EV -2.1% [-3.4, -0.9] vs control -5.3%; 24 hours out -1.8% [-2.5, -1.1] vs -3.9%. Best of five is +0.1 points on Pinnacle. Spreads about -2.2%.
+decision:          no tracker. Shopping cuts the cost of any bet by about 1.5% against DraftKings alone
 ```
