@@ -26,6 +26,7 @@ h2{font-family:var(--display);font-weight:600;font-size:1.45rem;margin:0 0 8px;l
 .kicker{font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--model);margin:0 0 8px;font-weight:500}
 .sub{color:var(--ink-2);margin:10px 0 0;max-width:62ch}
 .stamp{font-family:var(--mono);font-size:.76rem;color:var(--muted);margin-top:8px}
+.fresh{margin:6px 0 0}.fresh b{color:var(--ink);font-weight:600}#fresh-warn{margin-top:8px}
 .warn{background:var(--warn-bg);color:var(--warn-fg);border-radius:6px;padding:12px 14px;max-width:82ch;font-size:.92rem}
 .warn b{display:block;margin-bottom:2px}.warn p{margin:6px 0 0}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.82rem;color:var(--ink-2);align-items:center}
