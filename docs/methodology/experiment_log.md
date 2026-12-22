@@ -717,3 +717,10 @@ status:            completed 2026-12-22, both tests fail (docs/results/experimen
 result:            shopped over/unders: 6 days out CLV-EV -2.1% [-3.4, -0.9] vs control -5.3%; 24 hours out -1.8% [-2.5, -1.1] vs -3.9%. Best of five is +0.1 points on Pinnacle. Spreads about -2.2%.
 decision:          no tracker. Shopping cuts the cost of any bet by about 1.5% against DraftKings alone
 ```
+
+```
+experiment_id:     20261222-exchange-shop-01
+date:              2026-12-22, asked by Will ("What about shopping on exchanges as well?")
+what:              the same bets at the best main line across the five US books plus Kalshi and ProphetX, after taker fees, $100 minimum size. Full plan: preregistration_exchanges.md
+status:            registered and pushed before any bet was graded at an exchange price
+```

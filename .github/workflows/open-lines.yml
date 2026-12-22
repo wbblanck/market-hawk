@@ -26,7 +26,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 200
     env:
       ODDSPAPI_API_KEY: ${{ secrets.ODDSPAPI_API_KEY || secrets.ODDS_PAPI }}
       CAPTURE_PASSPHRASE: ${{ secrets.CAPTURE_PASSPHRASE }}
@@ -104,6 +104,9 @@ jobs:
       - name: Exchange coverage probe (prints coverage only, stores nothing)
         if: env.TASK == 'exchange-probe'
         run: python scripts/experiments/exchange_probe.py
+      - name: Line shopping with exchanges (preregistration_exchanges.md; prints aggregates, stores nothing)
+        if: env.TASK == 'exchanges'
+        run: python scripts/experiments/exchange_shop.py
       - name: Commit to market-data
         if: always() && contains(fromJSON('["backfill","score","predict","all"]'), env.TASK)
         run: |

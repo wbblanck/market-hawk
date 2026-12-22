@@ -45,8 +45,10 @@ def graded(market: str, side_a: bool, line: float, price: float, g) -> tuple[int
     return r, price - 1 if r > 0 else (-1.0 if r < 0 else 0.0)
 
 
-def shop_rows(ticks: dict[str, pd.DataFrame], g, preds: dict[str, pd.Series], lead: pd.Timedelta) -> list[dict]:
-    """One game, one bet time: every predictor's bets, plus both sides of the game with no model, at each venue."""
+def shop_rows(ticks: dict[str, pd.DataFrame], g, preds: dict[str, pd.Series], lead: pd.Timedelta, groups: dict[str, tuple] | None = None, prep=None) -> list[dict]:
+    """One game, one bet time: every predictor's bets, plus both sides of the game with no model, at each venue.
+
+    ``groups`` names sets of venues to shop across (default: all of them, as BEST). ``prep(venue, board, side_a)`` may return an adjusted board (fees) or None (not offered)."""
     ko, out = g["kickoff_utc"], []
     old, ol.OPEN_LEAD = ol.OPEN_LEAD, lead
     try:
@@ -62,20 +64,23 @@ def shop_rows(ticks: dict[str, pd.DataFrame], g, preds: dict[str, pd.Series], le
         pin = main_line_at(ticks[PIN], market, t)
         if pin is None:
             continue
-        offers = {b: main_line_at(ticks[b], market, t) for b in ticks if b != PIN and not ticks[b].empty}
+        boards = {b: main_line_at(ticks[b], market, t) for b in ticks if b != PIN and not ticks[b].empty}
         bets = [(r["predictor"], r["selection"] in ("home", "over")) for r in rows if r.get("bet") is True]
         for who, side_a in bets + [("no model", True), ("no model", False)]:
-            best = choose(offers, market, side_a, pin)
+            offers = {b: prep(b, o, side_a) if prep and o is not None else o for b, o in boards.items()}
             venues = {PIN: pin} | {b: o for b, o in offers.items() if o is not None and abs(o.line - pin.line) <= MAX_GAP}
-            if best:
-                venues["BEST"] = best[1]
+            src = {}
+            for name, members in (groups or {"BEST": tuple(offers)}).items():
+                best = choose({b: o for b, o in offers.items() if b in members}, market, side_a, pin)
+                if best:
+                    src[name], venues[name] = best
             for v, o in venues.items():
                 price = o.price(side_a)
                 res, pnl = graded(market, side_a, o.line, price, g)
                 better = (o.line - pin.line) * (1 if (market == "spread") == side_a else -1)  # points in the bettor's favour
                 out.append({"market": market, "predictor": who, "venue": v, "price": price, "points": better, "res": res, "pnl": pnl,
                             "ev": clv_ev(close_implied_win_prob(market, side_a, o.line, close), price),
-                            "from": best[0] if best and v == "BEST" else v, "dropped": sum(o2 is not None and abs(o2.line - pin.line) > MAX_GAP for o2 in offers.values())})
+                            "from": src.get(v, v), "dropped": sum(o2 is not None and abs(o2.line - pin.line) > MAX_GAP for o2 in offers.values())})
     return out
 
 

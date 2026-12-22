@@ -48,3 +48,23 @@ def test_points_are_in_the_bettors_favour():
     r = pd.DataFrame(ls.shop_rows(t, game(), {"m": pd.Series({"pred_margin": 0.0, "pred_total": 40.0})}, pd.Timedelta(days=6)))
     b = r[(r.predictor == "m") & (r.venue == "betmgm")].set_index("market").points
     assert b["total"] == 0.5 and b["spread"] == -0.5   # under gains, the road side loses
+
+
+def test_exchange_fees_size_and_thinning():
+    import exchange_shop as ex
+
+    assert ex.net(2.0, 0.07) == pytest.approx(1 / 0.5175)      # Kalshi: 1.75 cents on a 50 cent contract
+    assert ex.net(2.0, 0.025) == pytest.approx(1 / 0.50625)
+    b = ls.main_line_at(ticks(45.0), "total", KO)
+    assert ex.prep("draftkings", b, True) is b
+    assert ex.prep("kalshi", b, True).price_a < b.price_a and ex.prep("kalshi", b, True).line == b.line
+    assert ex.prep("kalshi", type(b)(**{**b.__dict__, "limit_a": 99.0}), True) is None
+
+    rec = [{"createdAt": f"2026-10-0{d}T10:00:00{f}+00:00", "price": 1.9 + d / 100, "limit": 500, "active": True} for d in range(1, 9) for f in ("", ".5")]
+    body = {"bookmakers": {"kalshi": {"markets": {"7": {"outcomes": {o: {"players": {"0": list(reversed(rec))}} for o in ("1", "2")}}}}}}
+    defs = {7: ls.op.MarketDef(7, "total", 45.0, "result", {1: "Over", 2: "Under"})}
+    g = {"fixture_id": "f", "game_id": "g", "season": 2026, "week": 5, "kickoff_utc": KO, "home_team": "A", "away_team": "B", "p1_is_home": True}
+    ts = [pd.Timestamp(t, tz="UTC") for t in ("2026-10-03T10:00:00.2", "2026-10-06T00:00")]
+    full = ls.orient(ls.op.parse_history(body, defs, g, bookmaker="kalshi"))
+    small = ls.orient(ls.op.parse_history(ex.thin(body, "kalshi", ts), defs, g, bookmaker="kalshi"))
+    assert len(small) == 4 and [ls.main_line_at(small, "total", t) for t in ts] == [ls.main_line_at(full, "total", t) for t in ts]
