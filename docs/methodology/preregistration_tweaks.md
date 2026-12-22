@@ -1,0 +1,26 @@
+# Pre-registration: model tweaks study (2026-12-22, research only)
+
+Will asked (2026-12-22) whether any model could be tweaked to do better than the current ones. Written before any
+tweak was scored on the test seasons; the baseline diagnostics (home-pick rate by season, error by week) had been seen.
+
+**Bench.** One point-in-time feature table (`scripts/experiments/tweaks/build_features.py`), same weekly walk-forward
+rule as production (train on games whose label time is before the week's first prediction time). It reproduces
+ridge_v3 (margin MAE 10.116 vs 10.119, total 10.629 vs 10.631, 2015-2024). 2025 holdout never read.
+
+**Tuning seasons 2008-2014 only; test seasons 2015-2024; 2026 weeks 1-15 forward, reported separately.**
+
+**Candidates (frozen before scoring on 2015-2024).**
+1. `oa`: ridge_v3 plus opponent-adjusted EPA ratings (weighted ridge of EPA/play on offence, defence and home field,
+   as of each week; all plays and pass plays). Half-life and ridge penalty chosen on 2008-2014 only: half-life 16 weeks,
+   penalty 300 (grid 8/16/32 x 100/300/1000).
+2. `bias2`: add the mean out-of-sample error (actual minus prediction) of the previous two seasons plus the current season so far.
+3. `win10`: train on the last 10 seasons only; `w6`: weight rows by 0.5**(age in seasons / 6).
+4. `wins`: train on margin and total clipped at the training set's 1st/99th percentiles.
+5. `xgb_huber_oa`: xgb_v3_huber plus the `oa` columns; `blend_oa`: equal mean of 1 and 5.
+
+**Metrics.** Primary: average miss (MAE) against results, paired difference vs ridge_v3 (margin and total separately),
+bootstrap over season-weeks, 2000 draws. Secondary: W-L and ROI against the nflverse close (-110, no minimum edge).
+**Recommend a tweak only if** its MAE difference has a 95% interval below zero **and** it is better in at least 7 of 10
+test seasons **and** it is not worse on 2026 weeks 1-15. Win rate over ~2,700 games cannot separate a 1 point edge
+(standard error about 1 point), so win rate is reported but is not the pass rule. The number of candidates tried is
+reported so a lone pass can be discounted.
