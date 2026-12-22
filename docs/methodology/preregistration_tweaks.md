@@ -41,3 +41,38 @@ reported so a lone pass can be discounted.
 - Equal-weight blends: `r_lgbm` = `oa_mkt` + `lgbm`; `r_tft` = `oa_mkt` + `tft`; `r_lgbm_tft` = all three.
 - Same metrics and pass rule (against ridge_v3). `oa_mkt` and `blend_rx` were already scored, so differences from them are
   reported too: a blend must also beat its own ridge part to show that LightGBM or TFT adds something.
+
+## Addendum 2: training on closing lines, and quarterback ratings (2026-12-22, requested by Will; written before any of it was scored except as noted)
+
+**Already seen:** a first look at idea 1 for ridge_v3 only (`better_targets.py`): 2015-2024 over/unders 1394-1321 against 1365-1350, spreads 1341-1328
+against 1354-1315. Nothing for the other models, and nothing for idea 3. An earlier test (`backup_qb_backtest.md`) rated backups by their own EPA in
+ridge_v3 and gained nothing; idea 3 uses a different rating.
+
+**Models:** ridge_v3, xgb_v3, xgb_v3_huber, LightGBM, TabPFN v2, TFT. ridge, XGBoost and LightGBM refit weekly; TabPFN (previous 8 seasons) and TFT refit once per
+season, for the variant and its baseline alike. Each keeps its current inputs and settings. Elo, Kalman and Bayes are left out (they update from scores
+and see no quarterback).
+
+**Idea 1, `line`:** the training answer is half the final score and half that past game's closing line. The weight is fixed at 0.5 for every model.
+
+**Idea 3, `qb`:** ratings from closing lines of past games only: spread = home field + team_h + qb_h - team_a - qb_a, same for totals with plus signs (weighted ridge,
+16-week half-life and team penalty 20 as in `mkt`; quarterback penalty chosen on 2008-2014 by how well it predicts the next week's closing line). In past games the
+quarterback is the one with the most dropbacks. For the game being predicted he is the projected starter known before the game (last starter or depth
+chart, whichever rule names the actual starter more often in 2008-2014, moved to the next man if listed Out or Doubtful). Quarterbacks with no rating get the average rating
+of quarterbacks with 1-4 games in the window. Inputs added: each side's quarterback rating and the difference between the projected starter and the team's
+recent usual starter, for spread and total.
+Every model's reaction to an out starter is measured first and again after. If a tree model still moves less than 2.5 points (the low end of the market's 95%
+range), a second version, `qb_base`, starts its boosting from the rating's own margin or total. That choice uses only the measured reaction, not results.
+
+**`both`:** idea 1 and idea 3 together. **Blends** (equal weights): ridge+xgb, xgb+TabPFN, ridge+TabPFN, ridge+TFT, all five (ridge, xgb, LightGBM, TabPFN, TFT), each made
+from its parts' `line`, `qb` and `both` versions.
+
+**Scored on** 2021-2024 (1,139 games) and 2026 weeks 1-15, spreads and over/unders, 1 unit at -110 against the nflverse close. 2015-2024 is also shown
+for the models that refit fast enough. 2025 is never read.
+
+**Counts as a win** only if, against the same model today, in 2021-2024 the average miss is better with a 95% interval below zero and better in 3 of 4 seasons, and the
+win rate is higher in both 2021-2024 and 2026. **Worth betting** needs more than 52.4% in both periods. The number of versions scored is reported, because
+with this many some will look good by luck.
+
+**Settings fixed on 2008-2014 (before scoring anything later):** projected starter = the depth-chart rule (names the actual starter 91.0% of the time; last starter 89.9%).
+Penalties were searched jointly for team and quarterback (1, 3, 8, 20 each, wider than first planned): team 3, quarterback 1, the lowest quarterback value tried. The rating's own
+line then misses the next closing line by 2.78 points on spreads and 2.08 on totals, against 3.19 and 2.31 for the best version without quarterbacks.
