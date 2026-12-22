@@ -9,7 +9,7 @@ Requested by Will. Plan: addendum in `docs/methodology/preregistration_tweaks.md
 - **On over/under average miss, `r_tft` passes the pre-registered accuracy rule** (2015-2024: -0.049 [-0.094, -0.007] vs ridge_v3, better in 8 of 10
   seasons, not worse in 2026). `r_lgbm_tft` passes at the edge (-0.046 [-0.096, -0.000], 7 of 10). Neither passes on margin.
 - Read that with care: 14 new candidates were scored in this study; the gain over `oa_mkt`, the ridge half of the blend, is not established
-  (-0.029 [-0.067, +0.008]); and the blend picks sides no better (50.6% in 2015-2024, 44.4% in 2026).
+  (-0.029 [-0.067, +0.008]); and the blend picks sides no better (50.6% in 2015-2024, 44.8% in 2026).
 
 Names: `oa_mkt` = ridge_v3 + opponent-adjusted EPA + past-lines ratings; `r_lgbm`, `r_tft`, `r_lgbm_tft` = equal-weight blends of it with LightGBM, TFT,
 or both; `blend_rx3` = the existing ridge_v3 + xgb_v3 blend.
@@ -18,8 +18,11 @@ Settings from 2008-2014: LightGBM (4 leaves, 100 trees, 100 games per leaf); TFT
 21.95 for 8/0.3, 21.89 for 16/0.1, 21.84 for 16/0.3). The TFT choice sits at the edge of its small grid, so a larger one was not ruled out. TFT is our own
 compact version, refit once per season; the others refit weekly.
 
-Bets: 1 unit at -110 on the model's side of the nflverse close, every game. 2026 ridge_v3 here is within 0.1 points on average of the saved predictions,
-and its week 1-13 records (94-92, 92-101) differ by 1-2 games from the published ones (96-90, 91-102).
+Bets: 1 unit at -110 on the model's side of the nflverse close, every game. The 2026 rows were
+corrected on 2026-12-22 (24 outdoor games in weeks 14-15 first ran without forecast weather); `tweaks_study.md` explains the four spread
+picks where ridge_v3 here differs from the picks tracker.
+
+TFT is tracked weekly from the first refresh after 2026-12-22 as `tft_v1` (`scripts/shadow_tft.py`), at Will's request. It is not a picks model.
 
 ### 2021-2024, spreads (1139 games, line's average miss 9.785)
 
@@ -77,24 +80,24 @@ and its week 1-13 records (94-92, 92-101) differ by 1-2 games from the published
 
 | model | average miss | vs ridge_v3 [95%] | seasons better | vs oa_mkt [95%] | record |
 |---|---|---|---|---|---|
-| ridge_v3 | 9.801 | - | 0/1 | +0.004 [-0.068, +0.074] | 109-107 (50.5%, ROI -3.7%) |
-| blend_rx3 | 9.807 | +0.006 [-0.264, +0.273] | 0/1 | +0.010 [-0.287, +0.298] | 110-106 (50.9%, ROI -2.8%) |
-| oa_mkt | 9.797 | -0.004 [-0.074, +0.068] | 1/1 | - | 107-109 (49.5%, ROI -5.4%) |
-| lgbm | 9.943 | +0.142 [-0.324, +0.617] | 0/1 | +0.146 [-0.341, +0.640] | 104-112 (48.1%, ROI -8.1%) |
-| tft | 9.775 | -0.025 [-0.355, +0.305] | 1/1 | -0.022 [-0.373, +0.320] | 106-110 (49.1%, ROI -6.3%) |
-| r_lgbm | 9.786 | -0.015 [-0.281, +0.246] | 1/1 | -0.011 [-0.288, +0.253] | 108-108 (50.0%, ROI -4.5%) |
-| r_tft | 9.697 | -0.104 [-0.308, +0.091] | 1/1 | -0.100 [-0.307, +0.096] | 106-110 (49.1%, ROI -6.3%) |
-| r_lgbm_tft | 9.739 | -0.062 [-0.363, +0.237] | 1/1 | -0.058 [-0.369, +0.246] | 109-107 (50.5%, ROI -3.7%) |
+| ridge_v3 | 9.835 | - | 0/1 | -0.002 [-0.075, +0.071] | 110-106 (50.9%, ROI -2.8%) |
+| blend_rx3 | 9.821 | -0.014 [-0.291, +0.255] | 1/1 | -0.016 [-0.314, +0.278] | 109-107 (50.5%, ROI -3.7%) |
+| oa_mkt | 9.837 | +0.002 [-0.071, +0.075] | 0/1 | - | 107-109 (49.5%, ROI -5.4%) |
+| lgbm | 9.944 | +0.109 [-0.361, +0.595] | 0/1 | +0.107 [-0.380, +0.620] | 104-112 (48.1%, ROI -8.1%) |
+| tft | 9.785 | -0.050 [-0.380, +0.287] | 1/1 | -0.052 [-0.402, +0.300] | 104-112 (48.1%, ROI -8.1%) |
+| r_lgbm | 9.807 | -0.028 [-0.291, +0.237] | 1/1 | -0.030 [-0.303, +0.236] | 106-110 (49.1%, ROI -6.3%) |
+| r_tft | 9.710 | -0.125 [-0.327, +0.070] | 1/1 | -0.127 [-0.336, +0.081] | 107-109 (49.5%, ROI -5.4%) |
+| r_lgbm_tft | 9.748 | -0.087 [-0.388, +0.211] | 1/1 | -0.089 [-0.400, +0.224] | 108-108 (50.0%, ROI -4.5%) |
 
 ### 2026 weeks 1-15, over/unders (223 games, line's average miss 10.406)
 
 | model | average miss | vs ridge_v3 [95%] | seasons better | vs oa_mkt [95%] | record |
 |---|---|---|---|---|---|
-| ridge_v3 | 11.162 | - | 0/1 | +0.009 [-0.049, +0.069] | 103-120 (46.2%, ROI -11.8%) |
-| blend_rx3 | 11.087 | -0.075 [-0.217, +0.050] | 1/1 | -0.066 [-0.203, +0.073] | 100-123 (44.8%, ROI -14.4%) |
-| oa_mkt | 11.153 | -0.009 [-0.069, +0.049] | 1/1 | - | 106-117 (47.5%, ROI -9.3%) |
-| lgbm | 11.154 | -0.009 [-0.261, +0.207] | 1/1 | +0.000 [-0.222, +0.194] | 103-120 (46.2%, ROI -11.8%) |
-| tft | 10.997 | -0.165 [-0.549, +0.146] | 1/1 | -0.156 [-0.513, +0.136] | 103-120 (46.2%, ROI -11.8%) |
-| r_lgbm | 11.117 | -0.045 [-0.222, +0.107] | 1/1 | -0.036 [-0.193, +0.091] | 101-122 (45.3%, ROI -13.5%) |
-| r_tft | 11.044 | -0.119 [-0.351, +0.067] | 1/1 | -0.110 [-0.303, +0.054] | 99-124 (44.4%, ROI -15.2%) |
-| r_lgbm_tft | 11.074 | -0.088 [-0.323, +0.102] | 1/1 | -0.079 [-0.280, +0.083] | 102-121 (45.7%, ROI -12.7%) |
+| ridge_v3 | 11.192 | - | 0/1 | +0.009 [-0.049, +0.070] | 103-120 (46.2%, ROI -11.8%) |
+| blend_rx3 | 11.098 | -0.094 [-0.229, +0.025] | 1/1 | -0.085 [-0.215, +0.036] | 101-122 (45.3%, ROI -13.5%) |
+| oa_mkt | 11.183 | -0.009 [-0.070, +0.049] | 1/1 | - | 104-119 (46.6%, ROI -11.0%) |
+| lgbm | 11.149 | -0.043 [-0.292, +0.179] | 1/1 | -0.034 [-0.245, +0.154] | 105-118 (47.1%, ROI -10.1%) |
+| tft | 10.999 | -0.193 [-0.576, +0.118] | 1/1 | -0.184 [-0.533, +0.102] | 102-121 (45.7%, ROI -12.7%) |
+| r_lgbm | 11.130 | -0.062 [-0.237, +0.094] | 1/1 | -0.053 [-0.202, +0.071] | 101-122 (45.3%, ROI -13.5%) |
+| r_tft | 11.059 | -0.133 [-0.359, +0.050] | 1/1 | -0.124 [-0.317, +0.037] | 100-123 (44.8%, ROI -14.4%) |
+| r_lgbm_tft | 11.082 | -0.109 [-0.338, +0.080] | 1/1 | -0.100 [-0.294, +0.061] | 102-121 (45.7%, ROI -12.7%) |

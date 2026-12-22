@@ -18,5 +18,10 @@ def lgb(a):
                          colsample_bytree=0.8, reg_lambda=1.0, random_state=0, n_jobs=1, verbose=-1)
 mk, fe = {"xgb_v3_huber": (lambda a: xgb_make(n_jobs=1, **hub), XGB_FEATS), "xgb_huber_oa": (lambda a: xgb_make(n_jobs=1, **hub), XGB_FEATS + OA),
           "xgb_v3": (lambda a: xgb_make(n_jobs=1), XGB_FEATS), "lgbm": (lgb, XGB_FEATS + OA + MK)}[name]
-walk(d, mk, fe, t, [*range(2015, 2025), 2026], xtest=XT).rename(f"{name}__{t}").to_frame().to_parquet(ROOT / f"data/processed/tree_{name}_{t}.parquet")
+OUT = ROOT / f"data/processed/tree_{name}_{t}.parquet"
+S = [int(x) for x in sys.argv[3:]] or [*range(2015, 2025), 2026]      # optional: only these seasons, the rest kept from OUT
+new = walk(d, mk, fe, t, S, xtest=XT).rename(f"{name}__{t}")
+if sys.argv[3:]:
+    new = new.where(d.season.isin(S), pd.read_parquet(OUT).iloc[:, 0])
+new.to_frame().to_parquet(OUT)
 print("done", name, t)

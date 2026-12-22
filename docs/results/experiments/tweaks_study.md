@@ -41,18 +41,18 @@ at the 1st/99th percentile; `xgb_v3_huber` and `xgb_huber_oa` (run on xgboost
 
 | candidate | margin MAE | vs ridge_v3 [95%] | seasons better | total MAE | vs ridge_v3 [95%] | seasons better | spreads W-L (win%, ROI) | totals W-L (win%, ROI) |
 |---|---|---|---|---|---|---|---|---|
-| ridge_v3 | 9.801 | - | - | 11.162 | - | - | 109-107 (50.5%, ROI -3.7%) | 103-120 (46.2%, ROI -11.8%) |
-| oa | 9.785 | -0.015 | - | 11.151 | -0.012 | - | 108-108 (50.0%, ROI -4.5%) | 105-118 (47.1%, ROI -10.1%) |
-| mkt | 9.791 | -0.010 | - | 11.159 | -0.003 | - | 109-107 (50.5%, ROI -3.7%) | 106-117 (47.5%, ROI -9.3%) |
-| oa_mkt | 9.797 | -0.004 | - | 11.153 | -0.009 | - | 107-109 (49.5%, ROI -5.4%) | 106-117 (47.5%, ROI -9.3%) |
-| bias2 | 9.812 | +0.011 | - | 11.194 | +0.032 | - | 109-107 (50.5%, ROI -3.7%) | 110-113 (49.3%, ROI -5.8%) |
-| win10 | 9.743 | -0.058 | - | 11.243 | +0.081 | - | 103-113 (47.7%, ROI -9.0%) | 106-117 (47.5%, ROI -9.3%) |
-| w6 | 9.784 | -0.016 | - | 11.096 | -0.067 | - | 101-115 (46.8%, ROI -10.7%) | 110-113 (49.3%, ROI -5.8%) |
-| wins | 9.792 | -0.008 | - | 11.153 | -0.009 | - | 108-108 (50.0%, ROI -4.5%) | 101-122 (45.3%, ROI -13.5%) |
-| xgb_v3_huber | 9.904 | +0.104 | - | 11.116 | -0.046 | - | 105-111 (48.6%, ROI -7.2%) | 98-125 (43.9%, ROI -16.1%) |
-| xgb_huber_oa | 9.906 | +0.106 | - | 11.108 | -0.054 | - | 105-111 (48.6%, ROI -7.2%) | 100-123 (44.8%, ROI -14.4%) |
-| blend_rx | 9.780 | -0.020 | - | 11.098 | -0.065 | - | 107-109 (49.5%, ROI -5.4%) | 101-122 (45.3%, ROI -13.5%) |
-| blend_oa | 9.766 | -0.035 | - | 11.086 | -0.076 | - | 110-106 (50.9%, ROI -2.8%) | 100-123 (44.8%, ROI -14.4%) |
+| ridge_v3 | 9.835 | - | - | 11.192 | - | - | 110-106 (50.9%, ROI -2.8%) | 103-120 (46.2%, ROI -11.8%) |
+| oa | 9.820 | -0.015 | - | 11.180 | -0.011 | - | 108-108 (50.0%, ROI -4.5%) | 105-118 (47.1%, ROI -10.1%) |
+| mkt | 9.832 | -0.003 | - | 11.188 | -0.003 | - | 109-107 (50.5%, ROI -3.7%) | 104-119 (46.6%, ROI -11.0%) |
+| oa_mkt | 9.837 | +0.002 | - | 11.183 | -0.009 | - | 107-109 (49.5%, ROI -5.4%) | 104-119 (46.6%, ROI -11.0%) |
+| bias2 | 9.836 | +0.002 | - | 11.224 | +0.032 | - | 109-107 (50.5%, ROI -3.7%) | 109-114 (48.9%, ROI -6.7%) |
+| win10 | 9.757 | -0.078 | - | 11.268 | +0.076 | - | 104-112 (48.1%, ROI -8.1%) | 106-117 (47.5%, ROI -9.3%) |
+| w6 | 9.806 | -0.029 | - | 11.142 | -0.050 | - | 103-113 (47.7%, ROI -9.0%) | 110-113 (49.3%, ROI -5.8%) |
+| wins | 9.826 | -0.009 | - | 11.182 | -0.010 | - | 109-107 (50.5%, ROI -3.7%) | 101-122 (45.3%, ROI -13.5%) |
+| xgb_v3_huber | 9.908 | +0.073 | - | 11.125 | -0.066 | - | 105-111 (48.6%, ROI -7.2%) | 97-126 (43.5%, ROI -17.0%) |
+| xgb_huber_oa | 9.907 | +0.072 | - | 11.121 | -0.071 | - | 105-111 (48.6%, ROI -7.2%) | 99-124 (44.4%, ROI -15.2%) |
+| blend_rx | 9.798 | -0.036 | - | 11.117 | -0.075 | - | 105-111 (48.6%, ROI -7.2%) | 100-123 (44.8%, ROI -14.4%) |
+| blend_oa | 9.782 | -0.053 | - | 11.107 | -0.085 | - | 108-108 (50.0%, ROI -4.5%) | 99-124 (44.4%, ROI -15.2%) |
 
 ## Does a bigger disagreement with the line win more? (exploratory, 2015-2024, `edge_split.py`)
 
@@ -69,8 +69,12 @@ do not, totals 50.6% vs 49.4%. None of these is outside the coin-flip band after
 - **XGBoost version.** The first run of this study used xgboost 3.5.0 (released 2026-12-21), which changes pseudo-Huber results:
   total MAE for xgb_v3_huber is 10.649 on 3.5.0 and 10.613 on 3.4.1 with identical code and data (production code gives the same
   10.650 on 3.5.0). Over 6 seeds with season refits the gap is 10.672 vs 10.654. Squared-error models (xgb_v3, blend_rx3) are
-  identical on both versions in that check. `pyproject.toml` allows any version, so the shadow huber model will shift if it is refreshed on 3.5.0.
+  identical on both versions in that check. `pyproject.toml` now stays below 3.5, and the 3.5.0 version is tracked as its own model (`xgb_version_check.md`).
 - Not tested here (so no claim): travel and time-zone distance, referee crews, Next Gen Stats / FTN charting (only recent
   seasons), preseason win-total priors, line-movement features (needs forward capture).
-- Bench caveats: 2026 is graded against the nflverse close, not our saved DraftKings lines; archived forecast weather
-  exists for 123 of the outdoor 2026 games.
+- Bench caveats: 2026 is graded against the nflverse close, not our saved DraftKings lines. ridge_v3 goes 110-106 on spreads here and
+  114-102 in the picks tracker on the same games. Four picks flip: two in week 12, where the published backfill cut its history before
+  week 11's results were released (a Wednesday game moved the week's cutoff), and two in weeks 14-15, where the Dec 16 save ran before
+  week 14's results counted.
+- **Correction, 2026-12-22.** The first version of the 2026 table had no forecast weather for 24 outdoor games in weeks 14-15. They were
+  added and every 2026 row was rerun. 2015-2024 is unchanged, and no conclusion changed.

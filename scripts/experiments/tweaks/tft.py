@@ -23,13 +23,16 @@ SEQ, QS = 16, (0.1, 0.5, 0.9)
 PAST = ["pf", "pa", "off_epa", "def_epa", "off_pass", "def_pass", "off_rush", "def_rush", "off_succ", "def_succ",
         "home", "opp_elo", "rest", "weeks_ago", "same_season"]
 
-def data():
-    d = pd.read_parquet(ROOT / "data/processed/tweak_table_oa.parquet")
+def data(d=None, w=None):
+    """Arrays for the network. ``d``: game table (default the cached backtest table); ``w``: forecast weather by game_id for the latest season."""
+    if d is None:
+        d = pd.read_parquet(ROOT / "data/processed/tweak_table_oa.parquet")
+        w = pd.read_parquet(ROOT / "data/processed/wx_2026_fc.parquet").set_index("game_id")
+    d = d.copy()
     feats = XGB_FEATS + [c for c in d.columns if c.startswith(("oa_", "mkt_"))]
     X = d[feats].astype(float).copy()
-    w = pd.read_parquet(ROOT / "data/processed/wx_2026_fc.parquet").set_index("game_id")
-    Xt = X.copy(); m = (d.season == 2026).to_numpy()
-    Xt.loc[m, w.columns] = w.reindex(d.game_id[m]).to_numpy()        # test rows of 2026: forecast weather
+    Xt = X.copy(); m = (d.season == d.season.max()).to_numpy()
+    Xt.loc[m, w.columns] = w.reindex(d.game_id[m]).to_numpy()        # test rows of the latest season: forecast weather
     d["hf"], d["af"] = franchise(d.home_team).astype(str), franchise(d.away_team).astype(str)
     p = pd.read_parquet(ROOT / "data/raw/nflverse_ext/team_game_epa.parquet")
     p["fr"] = franchise(p.team).astype(str); p = p.set_index(["game_id", "fr"])
@@ -103,9 +106,9 @@ def loss_fn(p, y):
     return torch.maximum(q * e, (q - 1) * e).mean()
 
 G = None
-def init():
+def init(g=None):
     global G
-    torch.set_num_threads(1); G = data()
+    torch.set_num_threads(1); G = g if g is not None else data()
 
 def job(a):
     S, h, drop, seed = a
@@ -144,8 +147,8 @@ def job(a):
         p = net(B[te], Q[te], M[te])[:, :, 1].numpy() * sd + mu
     return a, ep, te, p
 
-def pool(jobs):
-    with ProcessPoolExecutor(4, mp_context=mp.get_context("spawn"), initializer=init) as ex:
+def pool(jobs, g=None):
+    with ProcessPoolExecutor(4, mp_context=mp.get_context("spawn"), initializer=init, initargs=(g,)) as ex:
         for r in ex.map(job, jobs): yield r
 
 if __name__ == "__main__":
@@ -164,8 +167,12 @@ if __name__ == "__main__":
     else:
         h, dr = int(sys.argv[2]), float(sys.argv[3]); d = pd.read_parquet(ROOT / "data/processed/tweak_table_oa.parquet")
         acc = np.zeros((len(d), 2)); n = np.zeros(len(d))
-        for (S, *_), ep, te, p in pool([(S, h, dr, k) for S in [*range(2015, 2025), 2026] for k in range(5)]):
+        SS = [int(x) for x in sys.argv[4:]] or [*range(2015, 2025), 2026]      # optional: only these seasons
+        for (S, *_), ep, te, p in pool([(S, h, dr, k) for S in SS for k in range(5)]):
             acc[te] += p; n[te] += 1; print(S, ep, f"{time.time()-t0:.0f}s", flush=True)
         n[n == 0] = np.nan
-        pd.DataFrame({"game_id": d.game_id, "tft__margin": acc[:, 0] / n, "tft__total": acc[:, 1] / n}).to_parquet(ROOT / "data/processed/tft_preds.parquet", index=False)
+        out, OUT = pd.DataFrame({"game_id": d.game_id, "tft__margin": acc[:, 0] / n, "tft__total": acc[:, 1] / n}), ROOT / "data/processed/tft_preds.parquet"
+        if sys.argv[4:]:
+            out = out.where(d.season.isin(SS), pd.read_parquet(OUT))
+        out.to_parquet(OUT, index=False)
     print(f"{time.time()-t0:.0f}s")
