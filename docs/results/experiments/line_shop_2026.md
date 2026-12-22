@@ -34,5 +34,5 @@ Single-book columns leave out games where that book had no usable main line, so 
 
 ## Checks
 All five books had history for 222 to 224 of 224 games. Their closing spreads were within 1.5 points of Pinnacle's in 97.5% to 100% of games, so home and away are the right way round.
-Offers more than 2 points from Pinnacle were dropped (about 1% to 3% of offers). Only main lines were compared, not alternate lines, and exchanges such as Kalshi or Novig were not included.
+Offers more than 2 points from Pinnacle were dropped (about 1% to 2% of offers). Only main lines were compared, not alternate lines, and exchanges such as Kalshi or Novig were not included.
 OddsPapi: 6 paid lookups over two runs (45 to 51 of 250 used).
