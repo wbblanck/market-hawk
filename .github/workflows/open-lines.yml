@@ -101,8 +101,11 @@ jobs:
       - name: Line shopping across US books (preregistration_line_shop.md; prints aggregates, stores nothing)
         if: env.TASK == 'shop'
         run: python scripts/experiments/line_shop_tabpfn.py
+      - name: Exchange coverage probe (prints coverage only, stores nothing)
+        if: env.TASK == 'exchange-probe'
+        run: python scripts/experiments/exchange_probe.py
       - name: Commit to market-data
-        if: always() && env.TASK != 'tabpfn' && env.TASK != 'shop'
+        if: always() && contains(fromJSON('["backfill","score","predict","all"]'), env.TASK)
         run: |
           rm -rf out dec
           cd store
