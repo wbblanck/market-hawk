@@ -29,9 +29,10 @@ import pandas as pd
 import matchup_context
 import picks_results
 import picks_theme
+import scorecard_live
 import shadow_results
 from picks_theme import PAGE_CSS
-from nfl_market.data.games import load_games
+from nfl_market.data.games import download_games, load_games
 from nfl_market.markets import watch_list
 from nfl_market.models.explain import contributions, raw_facts, top_drivers
 
@@ -390,12 +391,13 @@ def add_watch_list(games_out: list[dict], now: pd.Timestamp) -> int:
 
 
 def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: str = "", ctx=None, race: str = "",
-          n_final: int = 0) -> str:
+          n_final: int = 0, scorecard: str | None = None) -> str:
     now = pd.Timestamp.now(tz="UTC")
     sc_path = ROOT / "docs" / "results" / "step3_walkforward.md"
     all_path = ROOT / "docs" / "results" / "model_scorecard.csv"  # every tracked model, 2021-24 and 2026 wk 1-13 (Will, 2026-12-10)
-    scorecard = (picks_theme.model_scorecard_html(all_path.read_text()) if all_path.exists()
-                 else picks_theme.scorecard_html(sc_path.read_text()) if sc_path.exists() else "")
+    if scorecard is None:  # no shadow ledger: the saved weeks 1-13 numbers, still wrapped so the nightly run can update it later
+        scorecard = (scorecard_live.SC_START + picks_theme.model_scorecard_html(all_path.read_text()) + scorecard_live.SC_END if all_path.exists()
+                     else picks_theme.scorecard_html(sc_path.read_text()) if sc_path.exists() else "")
     cards, days = [], []
     for g in games_out:
         kick = pd.Timestamp(g["kick"])
@@ -562,7 +564,12 @@ def main(argv=None) -> int:
     except Exception as exc:  # noqa: BLE001  the tracker tab must never block the picks page
         print(f"Model race tab skipped: {exc!r}")
         race = shadow_results.RACE_START + '<p class="fine">The Model race tab could not be built on this refresh.</p>' + shadow_results.RACE_END
-    Path(a.out).write_text(build(games_out, explain, stamp, results, ctx, race, n_final))
+    try:  # "How the models compare": weeks 1-13 plus every finished week since, from the saved pre-kickoff numbers
+        scorecard = scorecard_live.scorecard_section(a.shadow_dir, pd.read_csv(download_games(refresh=False)))
+    except Exception as exc:  # noqa: BLE001  never block the picks page
+        print(f"Model scorecard update skipped (showing weeks 1-13): {exc!r}")
+        scorecard = None
+    Path(a.out).write_text(build(games_out, explain, stamp, results, ctx, race, n_final, scorecard))
     print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out)} paper bets, "
           f"{n_wx} weather unders, {n_wl} watch-list notes, {n_bl} blend-tracker games")
     return 0
