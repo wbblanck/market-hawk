@@ -88,6 +88,24 @@ def test_replace_section_old_and_new_pages():
     assert twice == "a" + sl.SC_START + "<section>NEWER</section>" + sl.SC_END + "b"
 
 
+def test_race_table_shows_whole_season_per_market():
+    import shadow_results as sr
+
+    base = _base().assign(model=lambda d: d.model.replace({"m1": "ridge_v3"}))
+    out = sr._shadow_table([], (base, 15))
+    assert "Weeks 1-15" in out and "Over/under" in out and "Point spread" in out
+    assert "5-4-1" in out  # the saved 2026 spread record for ridge_v3 shows in the weeks column
+    assert "nflverse_line" not in out
+    # the two-part layout is the fallback when no season record could be built
+    assert "wk 1-13" in sr._shadow_table([], None)
+
+
+def test_race_section_cannot_push_the_page_wider_than_a_phone():
+    import shadow_results as sr
+
+    assert "grid-template-columns:minmax(0,1fr)" in sr.RACE_CSS
+
+
 def test_backfill_only_fills_missing_models(tmp_path):
     f = tmp_path / "b.csv"
     f.write_text("game_id,model,margin,total\n2026_14_A0_H0,tft_v1,1.0,40.0\n2026_14_A0_H0,m1,9.0,9.0\n2026_16_X_Y,tft_v1,1.0,40.0\n")
