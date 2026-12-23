@@ -293,6 +293,13 @@ def main(argv=None) -> int:
           f"{margin_fd.family}@{min(margin_fd.train_seasons)}-{max(margin_fd.train_seasons)}, total {t_id}) "
           f"-> {args.db} fair_prices: inserted {n}")
 
+    if args.db != ":memory:" and args.anchor == "market":
+        # chances at the market's own line, used only to compare venues' prices on the picks page (markets.best_price)
+        at_mkt = preds[preds["mkt_margin"].notna() & preds["mkt_total"].notna()].copy()
+        at_mkt["pred_margin"], at_mkt["pred_total"] = at_mkt["mkt_margin"], at_mkt["mkt_total"]
+        price_frame(at_mkt, margin_fd, total_fd, total_model_col="total_model_id").to_csv(
+            Path(args.db).with_name("market_ladder.csv"), index=False)
+
     if args.record_bets:
         edges = compute_edges(store_quotes, read_fair_prices(args.db, latest=False), as_of,
                               stake_policy=settings.stake_policy(), close_policy=settings.close_policy())

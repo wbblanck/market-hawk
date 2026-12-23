@@ -4,6 +4,8 @@
     python scripts/capture_odds.py --mode early
     # close capture: wait until kickoff - 25 min for each kickoff group starting within 75 min
     python scripts/capture_odds.py --mode close --wait --window-minutes 75
+    # prices for the picks page's best-price line, started by the picks refresh
+    python scripts/capture_odds.py --mode page
     # show what would run, make no request
     python scripts/capture_odds.py --mode close --dry-run
 
@@ -25,7 +27,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from nfl_market.collectors.capture import (DEFAULT_BUDGETS, MODE_CLOSE, MODE_EARLY, append_usage,  # noqa: E402
+from nfl_market.collectors.capture import (DEFAULT_BUDGETS, MODE_CLOSE, MODE_EARLY, MODE_PAGE, append_usage,  # noqa: E402
                                            budget_check, close_slots, export_runs, read_usage, upcoming_games,
                                            usage_row)
 from nfl_market.collectors.snapshot_collector import SnapshotCollector  # noqa: E402
@@ -34,9 +36,15 @@ from nfl_market.integrations.sharp import (OddsApiProvider, oddslink_provider,  
                                            parlay_api_provider)
 
 EARLY_HORIZON_HOURS = 8 * 24
+#: page mode: ParlayAPI bills ten named books as one region, so two markets cost 2 credits. Kalshi is not here because
+#: the feed returned no NFL spreads or totals for it (2026-12-23); scripts/fetch_page_prices.py reads it directly.
+PAGE_BOOKS = ("draftkings", "fanduel", "betmgm", "caesars", "bet365", "fanatics", "betrivers", "hardrock", "novig",
+              "prophetx")
 
 
-def make_provider(name: str, games: pd.DataFrame):
+def make_provider(name: str, games: pd.DataFrame, mode: str = MODE_EARLY):
+    if name == "parlay_api" and mode == MODE_PAGE:
+        return parlay_api_provider(books=PAGE_BOOKS, regions="us", markets=("spreads", "totals"), games=games)
     if name == "parlay_api":
         return parlay_api_provider(books=(), regions="us", markets=("spreads", "totals", "h2h"), games=games)
     if name == "oddslink":
@@ -52,7 +60,7 @@ def capture_once(mode: str, provider_names: list[str], games: pd.DataFrame, args
     chosen = []
     for name in provider_names:
         budget = DEFAULT_BUDGETS[name]
-        provider = make_provider(name, games)
+        provider = make_provider(name, games, mode)
         if not provider.available():
             log(usage_row(name, mode, now, "skipped", budget, "no API key in env"))
             print(f"[{name}] skipped: no API key in env")
@@ -83,7 +91,7 @@ def capture_once(mode: str, provider_names: list[str], games: pd.DataFrame, args
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--mode", choices=(MODE_EARLY, MODE_CLOSE), required=True)
+    p.add_argument("--mode", choices=(MODE_EARLY, MODE_CLOSE, MODE_PAGE), required=True)
     p.add_argument("--wait", action="store_true", help="close mode: sleep until each group's capture time")
     p.add_argument("--window-minutes", type=int, default=75)
     p.add_argument("--lead-minutes", type=int, default=25)
@@ -99,15 +107,15 @@ def main(argv: list[str] | None = None) -> int:
     games = load_games(a.games)  # the 2025 holdout is excluded; only upcoming games matter here
     now = (pd.Timestamp(a.now).tz_convert("UTC") if a.now else pd.Timestamp(datetime.now(UTC))).to_pydatetime()
     names = a.providers.split(",") if a.providers else (
-        ["parlay_api"] if a.mode == MODE_EARLY else ["parlay_api", "oddslink", "the_odds_api"])
+        ["parlay_api"] if a.mode != MODE_CLOSE else ["parlay_api", "oddslink", "the_odds_api"])
 
-    if a.mode == MODE_EARLY:
+    if a.mode != MODE_CLOSE:
         up = upcoming_games(games, now, EARLY_HORIZON_HOURS)
         if up.empty:
             print("no games in the next 8 days: nothing to capture")
             return 0
         print(f"{len(up)} games in the next 8 days; first kickoff {up.kickoff_utc.iloc[0]}")
-        return capture_once(MODE_EARLY, names, games, a, now)
+        return capture_once(a.mode, names, games, a, now)
 
     slots = close_slots(games, now, window_minutes=a.window_minutes, lead_minutes=a.lead_minutes)
     if not slots:

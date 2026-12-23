@@ -27,7 +27,9 @@ Covers the NFL games in the next 7 days. Stop and say exactly what failed rather
    (formats `["rawHtml"]`, maxAge 0). Do NOT pass a dates range (HTTP 400). The response is large and is saved to a file;
    write its rawHtml field to `/tmp/espn.json`. If the scoreboard shows last week's finished games, add
    `&week=N&seasontype=2` for the next week.
-4. `python scripts/load_espn_odds.py /tmp/espn.json /tmp/picks.duckdb`
+4. `python scripts/load_espn_odds.py /tmp/espn.json /tmp/picks.duckdb`. A game whose DraftKings spread or total is off the
+   board is printed as LEFT OUT. If one is, fetch the odds again a few minutes later, delete `/tmp/picks.duckdb` and rerun;
+   if it is still off, carry on without that game and name it in the summary.
 5. Weather (api.open-meteo.com is blocked too).
    - Open-Meteo: `python scripts/weather_urls.py --days 7` prints `<stadium_id><TAB><url>` per outdoor stadium. Fetch each URL
      with Firecrawl (formats `["rawHtml"]`, maxAge 0) with `&forecast_days=16&past_days=92` appended. The longer window
@@ -54,7 +56,13 @@ Covers the NFL games in the next 7 days. Stop and say exactly what failed rather
    (`--no-refresh` only because step 1 already refreshed the panels). It saves every tracked model's raw margin and total
    (31 models); never place bets from it. It must run BEFORE step 7. If TabPFN, `tft_v1` or `xgb_v3_huber_35` fails, fix the cause and rerun, then delete
    the partial `shadow_*.json` from the failed run; only if it still cannot run, keep the partial file and say so.
-7. `python scripts/build_picks_page.py --db /tmp/picks.duckdb --out /tmp/picks.html --json /mnt/project-files/market-hawk/picks/slate_<YYYY-MM-DD>.json`.
+6c. Best prices (about 3 minutes; run it right before step 7 so the prices are fresh):
+   `python scripts/fetch_page_prices.py --db /tmp/picks.duckdb --out /tmp/best_prices.json`. It starts the "Capture odds"
+   workflow with mode=page (2 ParlayAPI credits), waits for it, opens the encrypted result, and reads Kalshi directly.
+   It is display only: it never changes a pick, a stake or the DraftKings price a pick is graded on. If a source fails the
+   script says so and the page builds without it; name it in the summary and carry on. Never commit or post the price
+   file: vendor terms allow private use only, so the page must also stay private while it shows these prices.
+7. `python scripts/build_picks_page.py --db /tmp/picks.duckdb --prices /tmp/best_prices.json --out /tmp/picks.html --json /mnt/project-files/market-hawk/picks/slate_<YYYY-MM-DD>.json`.
    The page also marks six-point teaser legs (`src/nfl_market/markets/teasers.py`), a paper tracker with its own line in
    Results; say "teaser leg", never "bet".
    The JSON is the ledger that Results and the Model race tab settle from, so it must be written. Never overwrite an
@@ -92,4 +100,6 @@ Summary: which games newly finished, how the paper bets settled, the running rec
   `scripts/picks_results.py`, `scripts/shadow_results.py`, `scripts/update_results.py`.
 - Out-of-fold cache: `scripts/oof_cache.py` (key = model code, 2015-2024 data rows, library versions; a changed input
   makes a new file, so a stale cache cannot be reused).
+- Best-price line: `src/nfl_market/markets/best_price.py` (fees and how offers are compared), `scripts/fetch_page_prices.py`.
+  The exchange fees are fixed in the code with the date they were checked; recheck them now and then.
 - Methodology and test registrations: `docs/methodology/experiment_log.md`.

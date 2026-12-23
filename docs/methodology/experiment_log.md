@@ -708,3 +708,21 @@ status:            completed 2026-12-22, both tests fail (docs/results/experimen
 result:            6 days out: 168 total bets, line CLV +0.24 vs naive -0.30, CLV-EV -2.2% [-3.5%], 79-86-3. 24 hours out: 158 bets, +0.29 vs -0.04, -2.1% [-2.7%], 89-65-4.
 decision:          no early TabPFN tracker; idea closed for 2026 data
 ```
+
+```
+experiment_id:     20261222-line-shop-01
+date:              2026-12-22, asked by Will ("What if we line shop or take the pick on a book with a better price?")
+what:              the bets of 20261222-tabpfn-open-01 re-graded at the best main line across DraftKings, FanDuel, BetMGM, Caesars and bet365. Full plan: preregistration_line_shop.md
+status:            completed 2026-12-22, both tests fail (docs/results/experiments/line_shop_2026.md)
+result:            shopped over/unders: 6 days out CLV-EV -2.1% [-3.4, -0.9] vs control -5.3%; 24 hours out -1.8% [-2.5, -1.1] vs -3.9%. Best of five is +0.1 points on Pinnacle. Spreads about -2.2%.
+decision:          no tracker. Shopping cuts the cost of any bet by about 1.5% against DraftKings alone
+```
+
+```
+experiment_id:     20261222-exchange-shop-01
+date:              2026-12-22, asked by Will ("What about shopping on exchanges as well?")
+what:              the same bets at the best main line across the five US books plus Kalshi and ProphetX, after taker fees, $100 minimum size. Full plan: preregistration_exchanges.md
+status:            completed 2026-12-22, both tests fail (docs/results/experiments/exchange_shop_2026.md)
+result:            over/unders at the best of seven venues after fees: 6 days out -1.7% [-2.9, -0.4], 24 hours out -0.7% [-1.3, -0.2]. Spreads -1.5% and -0.8%. ProphetX best price on over half of day-before bets.
+decision:          no tracker. Shopping with exchanges cuts the cost of any day-before bet from about 4.6% (DraftKings alone) to about 2%
+```
