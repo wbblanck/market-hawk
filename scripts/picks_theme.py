@@ -70,6 +70,8 @@ h2{font-family:var(--display);font-weight:600;font-size:1.45rem;margin:0 0 8px;l
 .bet{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}.bet+.bet{margin-top:6px}
 .bet .pick{font-weight:600}.bet .odds{font-family:var(--mono);font-size:.88rem}
 .bet .meta{flex-basis:100%;font-size:.78rem;color:var(--muted)}
+.bet .best{flex-basis:100%;font-size:.84rem;color:var(--ink-2);border-left:3px solid var(--market);padding-left:8px;margin:2px 0 4px}
+.bet .best b{color:var(--ink);font-weight:600}.bet .best i{font-style:normal;color:var(--muted)}
 .none{color:var(--muted);font-size:.84rem}
 .dot{display:inline-block;width:11px;height:11px;border-radius:50%;border:2px solid var(--ink);box-sizing:border-box;vertical-align:-1px;margin-right:6px}
 .dot.w{background:var(--ink)}.dot.p{background:linear-gradient(90deg,var(--ink) 50%,transparent 50%)}

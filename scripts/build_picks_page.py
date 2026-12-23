@@ -33,7 +33,7 @@ import scorecard_live
 import shadow_results
 from picks_theme import PAGE_CSS
 from nfl_market.data.games import download_games, load_games
-from nfl_market.markets import teasers, watch_list
+from nfl_market.markets import best_price, teasers, watch_list
 from nfl_market.models.explain import contributions, raw_facts, top_drivers
 
 ET = ZoneInfo("America/New_York")
@@ -406,8 +406,47 @@ def add_teaser_legs(games_out: list[dict], now: pd.Timestamp) -> int:
     return n
 
 
+def load_best_prices(prices_path: str | None, ladder_path: Path, now: pd.Timestamp) -> dict | None:
+    """Prices from fetch_page_prices.py plus the market-centred ladder from price_slate.py; None when unusable or old."""
+    if not prices_path or not Path(prices_path).exists() or not ladder_path.exists():
+        return None
+    d = json.loads(Path(prices_path).read_text())
+    at = pd.Timestamp(d["checked_at"])
+    if not d["quotes"] or now - at > best_price.MAX_AGE:
+        print(f"best prices skipped: {len(d['quotes'])} prices, checked {at}")
+        return None
+    return dict(quotes=d["quotes"], missing=d["missing"], at=at, ladder=pd.read_csv(ladder_path))
+
+
+def best_html(best: dict | None, g: dict, b: dict) -> str:
+    """The "Best price" line under one pick (display only: never saved to the slate JSON or graded)."""
+    if best is None:
+        return ""
+    o = best_price.best_offer(best["quotes"], best["ladder"], g["id"], b["market"], b["sel"], b["line"], b["odds"])
+    if o is None:
+        return ""
+    exch = o["venue"] in best_price.FEES
+    size = "" if not exch else f", ${o['size']:,.0f} available" if o["size"] is not None else ", amount available not shown"
+    cents = round(o["gain"] * 100, 1)
+    vs = (f"about {cents:g} cents per $1 better than the price above" if cents >= 0.1
+          else "worse than the price above, which may have moved" if cents <= -0.1 else "same value as the price above")
+    return (f'<span class="best"><b>Best price: {html.escape(best_price.NAMES.get(o["venue"], o["venue"]))}</b> '
+            f'{html.escape(pick_text(b["market"], b["sel"], o["line"], g))} at {odds(best_price.american(o["net"]))}'
+            f'{" after fees" if exch else ""} <i>({vs}{size})</i></span>')
+
+
+def best_note(best: dict | None) -> str:
+    if best is None:
+        return ""
+    names = sorted({best_price.NAMES.get(q["venue"], q["venue"]) for q in best["quotes"]}, key=str.lower)
+    miss = f" No prices came through from {html.escape(' or '.join(best['missing']))}." if best["missing"] else ""
+    return (f'<p class="fine bestnote">Best prices checked {best["at"].astimezone(ET).strftime("%a %b %-d at %-I:%M %p ET")} at '
+            f'{html.escape(", ".join(names))}.{miss} They move, and not every site is open in every state. '
+            'The paper record still uses the DraftKings price.</p>')
+
+
 def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: str = "", ctx=None, race: str = "",
-          n_final: int = 0, scorecard: str | None = None) -> str:
+          n_final: int = 0, scorecard: str | None = None, best: dict | None = None) -> str:
     now = pd.Timestamp.now(tz="UTC")
     sc_path = ROOT / "docs" / "results" / "step3_walkforward.md"
     all_path = ROOT / "docs" / "results" / "model_scorecard.csv"  # every tracked model, 2021-24 and 2026 wk 1-13 (Will, 2026-12-10)
@@ -430,10 +469,12 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
         bets = "".join(
             f'<div class="bet"><span class="pick">{html.escape(pick_text(b["market"], b["sel"], b["line"], g))}</span> '
             f'<span class="odds">{odds(b["odds"])}</span>'
-            f'<span class="meta">Model {b["p"]*100:.1f}% to win · paper edge {b["ev"]*100:+.1f}% · 1 unit</span></div>' for b in g["bets"])
+            f'<span class="meta">Model {b["p"]*100:.1f}% to win · paper edge {b["ev"]*100:+.1f}% · 1 unit</span>'
+            f'{"" if started else best_html(best, g, b)}</div>' for b in g["bets"])
         wu = g.get("wx_under")
         wxu = (f'<div class="bet"><span class="pick">Under {wu["line"]:g}</span> <span class="odds">{odds(wu["odds"])}</span>'
-               '<span class="meta">Weather under: bad-weather forecast, tracked separately from the model · 1 unit</span></div>'
+               '<span class="meta">Weather under: bad-weather forecast, tracked separately from the model · 1 unit</span>'
+               f'{"" if started else best_html(best, g, dict(wu, market="total", sel="under"))}</div>'
                if wu else "")
         et = g.get("early_total")
         if et:
@@ -454,7 +495,8 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
         wl = "".join(
             f'<div class="bet"><span class="pick">{html.escape(pick_text(w["market"], w["sel"], w["line"], g))}</span> '
             f'<span class="odds">{odds(w["odds"])}</span><span class="meta">Watch list: '
-            f'{html.escape(watch_list.label(w))}. Unproven pattern from the backtest, tracked separately · 1 unit</span></div>'
+            f'{html.escape(watch_list.label(w))}. Unproven pattern from the backtest, tracked separately · 1 unit</span>'
+            f'{"" if started else best_html(best, g, w)}</div>'
             for w in g.get("watch") or [])
         if not bets and started:
             top = sorted(g["cand"], key=lambda z: -z["ev"])[:2]
@@ -520,6 +562,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <p><b>The strip.</b> Each game has one number line for the spread and one for the total. The teal bar is where the market (DraftKings) has the line. The orange dot is where the model thinks the line should be. The shaded stretch between them is the disagreement. After a game ends, a dark diamond shows what actually happened.</p>
 <p><b>Spread side.</b> On the spread strip, right means the home team is favoured by more and left means the away team is. The thin tick in the middle is a pick'em game.</p>
 <p><b>Paper bets.</b> When the model's edge over the price is at least 2%, the page records a pretend 1-unit bet. Nothing is ever staked. "Units" is the profit or loss on those pretend bets: a win at +200 is +2.00 units, a loss is -1.00.</p>
+<p><b>Best price.</b> Where the same side was cheapest when the page was built, across sportsbooks and exchanges, with the exchange's fee already taken off (fees checked {best_price.FEES_CHECKED}). When sites hang different lines, a better number is weighed against its price using how often games land on each margin. The pick, and the DraftKings price it is graded on, do not change.</p>
 <p><b>Status.</b> Open means a paper bet could still be recorded. Locked means kickoff is within 15 minutes or has passed. Final means the score is in and the bet is settled in Results.</p>
 <p><b>Big gap.</b> The model and market differ by 3 points or more. That usually means the market knows something the model cannot see, so treat it as a question, not an opportunity.</p>
 <p><b>Watch list.</b> The game falls into a pattern that looked good in the 2015 to 2024 backtest (Monday night and primetime unders, the model's side when a team is off a bye, the away team when the total is 49 or more). None of them passed the statistical checks, so they are noted as separate 1-unit paper picks to see whether they hold up, not counted in the model's record.</p>
@@ -527,7 +570,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 {results}
 <section aria-labelledby="up"><h2 id="up">Upcoming</h2>
 <div class="nextbar"><span class="lab">Next kickoff</span><b id="nextwho">{html.escape(nxt_txt)}</b><span class="cd" id="cd"></span></div>
-{heat}
+{best_note(best)}{heat}
 <div class="chips" role="group" aria-label="Filter by day" style="margin:12px 0">{chips}</div>
 <div class="legend" style="margin-bottom:10px"><span><i class="k d"></i>Model</span><span><i class="k m"></i>Market</span><span><i class="k a"></i>Result</span><span>Shaded stretch = the gap</span></div>
 <div class="board">{''.join(cards)}</div></section>
@@ -562,6 +605,7 @@ def main(argv=None) -> int:
     ap.add_argument("--picks-dir", default="/mnt/project-files/market-hawk/picks", help="folder of slate JSON files used to settle past picks")
     ap.add_argument("--shadow-dir", default=shadow_results.SHADOW_DIR, help="weekly shadow ledger written by shadow_track.py (Model race tab)")
     ap.add_argument("--json", default=None, help="also write the per-game data (spreads, totals, bets, drivers)")
+    ap.add_argument("--prices", default=None, help="current prices from fetch_page_prices.py for the best-price lines")
     a = ap.parse_args(argv)
     now = pd.Timestamp.now(tz="UTC")
     games_out = collect(a.db)
@@ -591,7 +635,8 @@ def main(argv=None) -> int:
     except Exception as exc:  # noqa: BLE001  never block the picks page
         print(f"Model scorecard update skipped (showing weeks 1-13): {exc!r}")
         scorecard = None
-    Path(a.out).write_text(build(games_out, explain, stamp, results, ctx, race, n_final, scorecard))
+    best = load_best_prices(a.prices, Path(a.db).with_name("market_ladder.csv"), now)
+    Path(a.out).write_text(build(games_out, explain, stamp, results, ctx, race, n_final, scorecard, best))
     print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out)} paper bets, "
           f"{n_wx} weather unders, {n_wl} watch-list notes, {n_bl} blend-tracker games, {n_tz} teaser legs")
     return 0

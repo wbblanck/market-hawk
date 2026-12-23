@@ -43,6 +43,11 @@ quote could not be a close.
 Early (bet-time) captures need nothing extra: GitHub cron runs them Tue, Thu, Sat and Sun mornings ET. Being late
 by hours does not matter for them.
 
+Page prices (`mode=page`): the picks refresh starts one run right before it builds the page
+(`scripts/fetch_page_prices.py`), for ten books and exchanges, spreads and totals, 2 credits. The result is encrypted to
+`config/page_prices_cert.pem` (private key only in the project's private folder) and replaces the single commit on the
+`page-prices` branch, so no price history builds up there.
+
 ## Timing and the locked close
 
 The close is the last quote with `captured_at_utc <= kickoff - 15 min`, at most 120 minutes old at that cutoff
@@ -63,8 +68,8 @@ receipt time, never the feed's timestamp.
 
 Each ParlayAPI call asks for spreads, totals and moneylines at once, budgeted as 3 units until the provider's
 `x-requests-last` header reports the real cost (the usage log then uses the measured value). Expected spend:
-4 early + about 6 close captures a week = about 10 ParlayAPI calls (at most 30 units) and 6 OddsLink calls a week,
-roughly 130 and 26 a month. Both floors sit above NFL_ATS's own floor of 150, so its lock runs keep their
+4 early + about 6 close captures + 2 page runs a week = about 12 ParlayAPI calls (at most 34 units) and 6 OddsLink calls a week,
+roughly 150 and 26 a month. Both floors sit above NFL_ATS's own floor of 150, so its lock runs keep their
 requests. The usage log `state/usage.jsonl` on `market-data` holds only counters, never odds. All caps and floors
 are proposals, not locked: they live in `nfl_market.collectors.capture.DEFAULT_BUDGETS`.
 
@@ -77,8 +82,12 @@ are proposals, not locked: they live in `nfl_market.collectors.capture.DEFAULT_B
 
 ## Storage and terms
 
-This repo is public, and vendor terms do not allow redistributing odds (The Odds API forbids it; ParlayAPI and
-OddsLink terms are unverified). So the workflow encrypts each export with
+ParlayAPI's terms (read 2026-12-23, https://parlay-api.com/terms): the free tier is for personal evaluation and
+non-commercial research, nothing may be shown publicly without a signed agreement, and line-level prices may not be kept
+longer than 90 days without written consent (section 4.2c). The oldest captures here are from Nov 20, 2026.
+
+This repo is public, and vendor terms do not allow redistributing odds (The Odds API and ParlayAPI
+forbid it; OddsLink terms are unverified). So the workflow encrypts each export with
 `openssl enc -aes-256-cbc -pbkdf2 -iter 200000` before committing it to `market-data`, and never uploads plaintext
 as an artifact. To use the data locally:
 
