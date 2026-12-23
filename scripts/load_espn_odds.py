@@ -22,8 +22,13 @@ games = pd.read_csv(ROOT / "data" / "raw" / "nflverse_games.csv")
 fix = {"LAR": "LA", "WSH": "WAS"}
 now = pd.Timestamp.now(tz="UTC")
 rows = []
-def am(x):
-    return int(str(x).replace("+", ""))
+def side(o, market, s):
+    """(line text, American odds) of one side, or None while DraftKings shows it as OFF or leaves it out."""
+    c = ((o.get(market) or {}).get(s) or {}).get("close") or {}
+    try:
+        return str(c.get("line")).replace("PK", "0"), int(str(c["odds"]).replace("+", "").replace("EVEN", "100"))
+    except (KeyError, ValueError):
+        return None
 for e in j["events"]:
     if e["status"]["type"]["name"] != "STATUS_SCHEDULED":
         continue
@@ -34,21 +39,26 @@ for e in j["events"]:
         print("no game", t); continue
     g = gm.iloc[0]
     ko = pd.Timestamp(e["date"]).tz_convert("UTC")
-    o = c["odds"][0]
+    o = (c.get("odds") or [None])[0] or {}
+    ps = [side(o, "pointSpread", s) for s in ("home", "away")]
+    tt = [side(o, "total", s) for s in ("over", "under")]
+    if None in ps or None in tt:  # the page and the pricing need both markets, so the game waits for the next refresh
+        off = " and ".join(n for n, m in (("spread", ps), ("total", tt)) if None in m)
+        print(f"LEFT OUT {g.game_id}: DraftKings {off} is off the board"); continue
     def add(market, sel, line, odds):
         sid = hashlib.sha1(f"{g.game_id}|{market}|{sel}|{line}|{now}".encode()).hexdigest()[:20]
         rows.append(dict(snapshot_id=sid, event_id=g.game_id, season=2026, week=int(g.week), kickoff_utc=ko,
                          captured_at_utc=now, book="draftkings", market=market, selection=sel, line=line,
-                         odds_american=am(odds), is_live=False, source="espn_scoreboard"))
-    ps = o["pointSpread"]
-    add("spread", "home", float(ps["home"]["close"]["line"]), ps["home"]["close"]["odds"])
-    add("spread", "away", float(ps["away"]["close"]["line"]), ps["away"]["close"]["odds"])
-    tt = o["total"]
-    add("total", "over", float(tt["over"]["close"]["line"].replace("o", "")), tt["over"]["close"]["odds"])
-    add("total", "under", float(tt["under"]["close"]["line"].replace("u", "")), tt["under"]["close"]["odds"])
-    ml = o["moneyline"]
-    for s in ("home", "away"):
-        add("moneyline", s, float("nan"), ml[s]["close"]["odds"])
+                         odds_american=odds, is_live=False, source="espn_scoreboard"))
+    for s, (line, price) in zip(("home", "away"), ps):
+        add("spread", s, float(line), price)
+    for s, (line, price) in zip(("over", "under"), tt):
+        add("total", s, float(line.lstrip("ou")), price)
+    ml = {s: side(o, "moneyline", s) for s in ("home", "away")}
+    if None in ml.values():
+        print(f"{g.game_id}: moneyline is off the board, spread and total kept"); continue
+    for s, (_, price) in ml.items():
+        add("moneyline", s, float("nan"), price)
 df = pd.DataFrame(rows)
 print(len(df), df.event_id.nunique(), "games")
 store = MarketStore(sys.argv[2])

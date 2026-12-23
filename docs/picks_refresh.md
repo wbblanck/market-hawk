@@ -27,7 +27,9 @@ Covers the NFL games in the next 7 days. Stop and say exactly what failed rather
    (formats `["rawHtml"]`, maxAge 0). Do NOT pass a dates range (HTTP 400). The response is large and is saved to a file;
    write its rawHtml field to `/tmp/espn.json`. If the scoreboard shows last week's finished games, add
    `&week=N&seasontype=2` for the next week.
-4. `python scripts/load_espn_odds.py /tmp/espn.json /tmp/picks.duckdb`
+4. `python scripts/load_espn_odds.py /tmp/espn.json /tmp/picks.duckdb`. A game whose DraftKings spread or total is off the
+   board is printed as LEFT OUT. If one is, fetch the odds again a few minutes later, delete `/tmp/picks.duckdb` and rerun;
+   if it is still off, carry on without that game and name it in the summary.
 5. Weather (api.open-meteo.com is blocked too).
    - Open-Meteo: `python scripts/weather_urls.py --days 7` prints `<stadium_id><TAB><url>` per outdoor stadium. Fetch each URL
      with Firecrawl (formats `["rawHtml"]`, maxAge 0) with `&forecast_days=16&past_days=92` appended. The longer window
