@@ -36,9 +36,9 @@ from nfl_market.integrations.sharp import (OddsApiProvider, oddslink_provider,  
                                            parlay_api_provider)
 
 EARLY_HORIZON_HOURS = 8 * 24
-#: page mode: ParlayAPI bills ten named books as one region, so two markets cost 2 credits. Kalshi is here as
-#: a backup: scripts/fetch_page_prices.py reads it directly (all lines, with sizes) unless Kalshi limits the requests.
-PAGE_BOOKS = ("draftkings", "fanduel", "betmgm", "caesars", "bet365", "fanatics", "betrivers", "kalshi", "novig",
+#: page mode: ParlayAPI bills ten named books as one region, so two markets cost 2 credits. Kalshi is not here because
+#: the feed returned no NFL spreads or totals for it (2026-12-23); scripts/fetch_page_prices.py reads it directly.
+PAGE_BOOKS = ("draftkings", "fanduel", "betmgm", "caesars", "bet365", "fanatics", "betrivers", "hardrock", "novig",
               "prophetx")
 
 

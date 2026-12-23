@@ -429,7 +429,9 @@ def best_html(best: dict | None, g: dict, b: dict) -> str:
     size = "" if not exch else f", ${o['size']:,.0f} available" if o["size"] is not None else ", amount available not shown"
     cents = round(o["gain"] * 100, 1)
     vs = (f"about {cents:g} cents per $1 better than the price above" if cents >= 0.1
-          else "worse than the price above, which may have moved" if cents <= -0.1 else "same value as the price above")
+          else "worse than the price above, which may have moved" if cents <= -0.1 else "the price above is still the best" if o["venue"] == "draftkings" else "same value as the price above")
+    if o["moved"]:
+        vs = "the line has moved, so nobody still has the number above"
     return (f'<span class="best"><b>Best price: {html.escape(best_price.NAMES.get(o["venue"], o["venue"]))}</b> '
             f'{html.escape(pick_text(b["market"], b["sel"], o["line"], g))} at {odds(best_price.american(o["net"]))}'
             f'{" after fees" if exch else ""} <i>({vs}{size})</i></span>')
@@ -496,7 +498,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
             f'<div class="bet"><span class="pick">{html.escape(pick_text(w["market"], w["sel"], w["line"], g))}</span> '
             f'<span class="odds">{odds(w["odds"])}</span><span class="meta">Watch list: '
             f'{html.escape(watch_list.label(w))}. Unproven pattern from the backtest, tracked separately · 1 unit</span>'
-            f'{"" if started else best_html(best, g, w)}</div>'
+            f'{"" if started or any((b["market"], b["sel"], b["line"]) == (w["market"], w["sel"], w["line"]) for b in g["bets"]) else best_html(best, g, w)}</div>'
             for w in g.get("watch") or [])
         if not bets and started:
             top = sorted(g["cand"], key=lambda z: -z["ev"])[:2]
@@ -562,7 +564,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <p><b>The strip.</b> Each game has one number line for the spread and one for the total. The teal bar is where the market (DraftKings) has the line. The orange dot is where the model thinks the line should be. The shaded stretch between them is the disagreement. After a game ends, a dark diamond shows what actually happened.</p>
 <p><b>Spread side.</b> On the spread strip, right means the home team is favoured by more and left means the away team is. The thin tick in the middle is a pick'em game.</p>
 <p><b>Paper bets.</b> When the model's edge over the price is at least 2%, the page records a pretend 1-unit bet. Nothing is ever staked. "Units" is the profit or loss on those pretend bets: a win at +200 is +2.00 units, a loss is -1.00.</p>
-<p><b>Best price.</b> Where the same side was cheapest when the page was built, across sportsbooks and exchanges, with the exchange's fee already taken off (fees checked {best_price.FEES_CHECKED}). When sites hang different lines, a better number is weighed against its price using how often games land on each margin. The pick, and the DraftKings price it is graded on, do not change.</p>
+<p><b>Best price.</b> Where the same side was cheapest when the page was built, across sportsbooks and exchanges, with the exchange's fee already taken off (fees checked {best_price.FEES_CHECKED}). Only the same line or a better number counts, and a better number is weighed against its price using how often games land on each margin. The pick, and the DraftKings price it is graded on, do not change.</p>
 <p><b>Status.</b> Open means a paper bet could still be recorded. Locked means kickoff is within 15 minutes or has passed. Final means the score is in and the bet is settled in Results.</p>
 <p><b>Big gap.</b> The model and market differ by 3 points or more. That usually means the market knows something the model cannot see, so treat it as a question, not an opportunity.</p>
 <p><b>Watch list.</b> The game falls into a pattern that looked good in the 2015 to 2024 backtest (Monday night and primetime unders, the model's side when a team is off a bye, the away team when the total is 49 or more). None of them passed the statistical checks, so they are noted as separate 1-unit paper picks to see whether they hold up, not counted in the model's record.</p>

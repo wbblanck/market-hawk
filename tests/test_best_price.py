@@ -48,6 +48,14 @@ def test_better_number_beats_better_price_through_three():
     assert best([q("betmgm", -2.5, -118), q("fanduel", -3.0, -108)])["venue"] == "betmgm"
 
 
+def test_worse_number_only_when_the_line_is_gone():
+    worse = q("novig", -3.5, 150)
+    o = best([worse, q("fanduel", -3.0, -115)])
+    assert o["venue"] == "fanduel" and not o["moved"]
+    assert best([worse])["moved"]
+    assert bp.edge_in_points("total", "over", 44.5, 45) == .5 and bp.edge_in_points("total", "under", 44.5, 45) == -.5
+
+
 def test_small_far_and_other_side_offers_are_skipped():
     other = dict(q("fanduel", 3.0, 150), sel="away")
     assert best([q("kalshi", -3.0, 200, 40), q("novig", -6.5, 400), other]) is None

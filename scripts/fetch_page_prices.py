@@ -7,8 +7,8 @@ Two sources, each optional: if one fails, the file is written with the other and
 * Books, Novig and ProphetX: starts the "Capture odds" workflow with mode=page (2 ParlayAPI credits, budget rules in
   ``collectors.capture``), waits for it, and opens the file it leaves on the `page-prices` branch. The key is in the
   project's private folder. ``--no-dispatch`` reads the latest file without starting a run.
-* Kalshi: its public market-data API, no key needed, with every line and the size available at each price. It limits
-  requests from shared addresses, so the first source carries its main lines as a backup.
+* Kalshi: its public market-data API, no key needed, with every line and the size available at each price. It
+  sometimes refuses requests from shared addresses, so each call is retried for a little over a minute.
 
 Vendor terms allow private use only: the output stays in /tmp and the private page. Never commit it.
 """
@@ -126,7 +126,6 @@ def main(argv=None) -> int:
             run_workflow(a.ref, a.timeout)
         return feed_quotes({g["id"] for g in games}, a.key)
 
-    # the feed carries Kalshi's main lines too; they are used only when Kalshi's own prices did not come through
     for name, get in (("sportsbooks, Novig and ProphetX", feed), ("Kalshi", lambda: fetch_kalshi(games))):
         try:
             got = get()
@@ -136,11 +135,6 @@ def main(argv=None) -> int:
         except Exception as exc:  # noqa: BLE001  a missing source must never block the page
             missing.append(name)
             print(f"{name}: no prices ({exc})")
-    if "Kalshi" not in missing:
-        quotes = [q for q in quotes if q["venue"] != "kalshi" or q["size"] is not None]
-    elif any(q["venue"] == "kalshi" for q in quotes):
-        missing.remove("Kalshi")
-        print("Kalshi: using the feed's main lines instead (no sizes)")
     checked = pd.Timestamp.now(tz="UTC").isoformat()
     Path(a.out).write_text(json.dumps({"checked_at": checked, "missing": missing, "quotes": quotes}))
     n = pd.Series([q["venue"] for q in quotes], dtype=object).value_counts().to_dict()
