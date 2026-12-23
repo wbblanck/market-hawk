@@ -1,7 +1,7 @@
 """Scheduled odds capture: when to call the feeds, how many requests we may spend, and export.
 
 Used by ``scripts/capture_odds.py`` and ``.github/workflows/capture-odds.yml``
-(docs/data_sources/odds_capture.md). Two modes:
+(docs/data_sources/odds_capture.md). Three modes:
 
 * ``early``: one snapshot of every upcoming game (bet-time quotes). Started by GitHub's own
   cron, which can run hours late; that is fine for early quotes.
@@ -9,6 +9,8 @@ Used by ``scripts/capture_odds.py`` and ``.github/workflows/capture-odds.yml``
   ``kickoff - 15 min``, at most 120 min old). Started by an external timer about an hour
   before a kickoff slot (GitHub cron was measured 2.7-5.7 h late in nfl_ats), then the job
   waits until ``kickoff - lead_minutes`` for each kickoff group and captures.
+* ``page``: started by the picks refresh; current prices at ten books and exchanges for the best-price line
+  on the picks page (``scripts/fetch_page_prices.py``). Same budget rules as ``early``.
 
 Budget. The request quotas are shared with Will's nfl_ats repo, so every call is checked
 against (a) a Market Hawk monthly cap counted from our own usage log and (b) a floor on the
@@ -31,7 +33,8 @@ import pandas as pd
 
 MODE_EARLY = "early"
 MODE_CLOSE = "close"
-MODES = (MODE_EARLY, MODE_CLOSE)
+MODE_PAGE = "page"  # best-price display on the picks page: 10 books and exchanges, spreads and totals only
+MODES = (MODE_EARLY, MODE_CLOSE, MODE_PAGE)
 
 
 @dataclass(frozen=True)
@@ -41,7 +44,7 @@ class ProviderBudget:
     provider: str
     monthly_cap: int            # Market Hawk's own requests (cost units) per UTC calendar month
     cost_per_call: int          # worst-case cost of one call, used before the provider reports it
-    floor_early: int            # skip early captures when the provider reports fewer remaining
+    floor_early: int            # skip early and page captures when the provider reports fewer remaining
     floor_close: int            # skip close captures below this (kept above nfl_ats's floor)
     modes: tuple[str, ...] = MODES
 
@@ -186,7 +189,7 @@ def budget_check(budget: ProviderBudget, usage: list[dict[str, Any]], now, mode:
     if spent + budget.cost_per_call > budget.monthly_cap:
         return False, f"monthly cap: spent {spent} + {budget.cost_per_call} > {budget.monthly_cap}"
     remaining = last_remaining(usage, budget.provider, now)
-    floor = budget.floor_early if mode == MODE_EARLY else budget.floor_close
+    floor = budget.floor_close if mode == MODE_CLOSE else budget.floor_early
     if remaining is not None and remaining - budget.cost_per_call < floor:
         return False, f"provider floor: {remaining} remaining - {budget.cost_per_call} < {floor}"
     return True, f"ok (spent {spent}/{budget.monthly_cap} this month, provider remaining {remaining})"
@@ -283,6 +286,6 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-__all__ = ["DEFAULT_BUDGETS", "MODES", "MODE_CLOSE", "MODE_EARLY", "CaptureSlot", "ProviderBudget",
+__all__ = ["DEFAULT_BUDGETS", "MODES", "MODE_CLOSE", "MODE_EARLY", "MODE_PAGE", "CaptureSlot", "ProviderBudget",
            "append_usage", "budget_check", "close_slots", "export_runs", "import_export_file", "last_remaining",
            "month_spent", "read_usage", "upcoming_games", "usage_row", "utcnow"]

@@ -3,6 +3,9 @@ name: Capture odds
 # - early: bet-time snapshot of every upcoming game, from GitHub cron (cron can run hours late; fine here).
 # - close: started by an EXTERNAL timer ~60 min before a kickoff slot via the workflow_dispatch API
 #   (GitHub cron was measured 2.7-5.7 h late in nfl_ats); the job waits until kickoff - 25 min per group.
+# - page: started by the picks refresh (scripts/fetch_page_prices.py). Encrypted to config/page_prices_cert.pem, whose
+#   private key is only in the project's private folder, and pushed as the single commit of the `page-prices` branch
+#   (each run replaces the last, so no price history builds up).
 # Captures are encrypted with CAPTURE_PASSPHRASE and committed to the `market-data` branch. This repo is
 # public and vendor terms do not allow redistributing odds, so plaintext odds are never committed or uploaded.
 on:
@@ -14,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'early or close'
+        description: 'early, close or page'
         default: 'close'
       window_minutes:
         description: 'close: kickoffs starting within this many minutes'
@@ -83,6 +86,23 @@ jobs:
           fi
           [ "${{ github.event.inputs.dry_run }}" = "true" ] && ARGS="$ARGS --dry-run"
           python scripts/capture_odds.py $ARGS
+      - name: Hand the prices to the picks refresh
+        if: env.MODE == 'page'
+        run: |
+          shopt -s globstar nullglob
+          files=(out/**/*.jsonl.gz)
+          if [ ${#files[@]} -ne 1 ]; then echo "no price file to hand over"; exit 0; fi
+          git init -q page && cd page
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in "../${files[0]}" -out prices.cms ../config/page_prices_cert.pem
+          rm -rf ../out
+          git config user.name "market-hawk-capture"
+          git config user.email "market-hawk-capture@users.noreply.github.com"
+          git add prices.cms
+          git commit -q -m "page prices $(date -u +%Y-%m-%dT%H:%MZ)"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            push -q --force "https://github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/page-prices
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Encrypt and commit to market-data
         if: always()
         run: |
