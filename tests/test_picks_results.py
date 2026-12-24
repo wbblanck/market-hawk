@@ -113,20 +113,46 @@ def test_matchup_context_block_ranks_and_is_labelled_not_used():
     assert mc.Context(None).for_game("A", "B", pd.Timestamp("2026-11-29T18:00:00Z")) == ""
 
 
-def test_weather_under_is_graded_separately(tmp_path):
-    g = _game([dict(market="total", sel="over", line=41.5, odds=-110, p=0.6, ev=0.1, stake=1.0)])
-    g["wx_under"] = dict(market="total", sel="under", line=41.5, odds=-105, stake=1.0)
-    (tmp_path / "a.json").write_text(json.dumps([g]))
-    ts = pd.Timestamp("2026-11-29T10:00:00Z").timestamp()
-    os.utime(tmp_path / "a.json", (ts, ts))
-    led = pr.load_ledger(tmp_path)
-    scores = pd.DataFrame([dict(game_id="2026_12_AAA_BBB", home_score=20.0, away_score=17.0)])
-    (row,) = pr.grade(led, scores)
-    assert row["graded_wx"]["result"] == "win" and round(row["graded_wx"]["pnl"], 3) == round(100 / 105, 3)
-    s = pr.summary([row])
-    assert (s["w"], s["l"]) == (0, 1)  # the model's record excludes the weather under
-    h = pr.results_html([row], "Updated now.")
-    assert "Weather unders" in h and "1-0-0" in h
+def _weather_game(kick, gid, line=41.5, bets=()):
+    return dict(_game(list(bets), gid=gid, kick=kick), wx_under=dict(market="total", sel="under", line=line, odds=-105, stake=1.0))
+
+
+def test_weather_unders_count_in_the_record_from_dec_24_only():
+    led = {g["id"]: g for g in [
+        _weather_game("2026-12-24T04:59:00+00:00", "2026_16_AAA_BBB"),  # Dec 23, 11:59 PM ET: still the separate test
+        _weather_game("2026-12-25T01:15:00+00:00", "2026_16_CCC_DDD"),
+        _weather_game("2026-12-27T18:00:00+00:00", "2026_16_EEE_FFF", line=30.5,
+                      bets=[dict(market="spread", sel="home", line=-2.5, odds=-110, p=0.55, ev=0.05, stake=1.0)])]}
+    scores = pd.DataFrame([dict(game_id=i, home_score=20.0, away_score=17.0) for i in led])
+    rows = pr.grade(led, scores)
+    s = pr.summary(rows)
+    assert (s["w"], s["l"], s["n_bets"]) == (2, 1, 3)  # one under won, one lost, plus the spread; the Dec 23 under is left out
+    assert round(s["units"], 6) == round(100 / 105 + 100 / 110 - 1, 6)
+    by = {r["id"]: r for r in rows}
+    assert by["2026_16_AAA_BBB"]["graded_bets"] == [] and by["2026_16_AAA_BBB"]["graded_wx"]["result"] == "win"
+    h = pr.results_html(rows, "Updated now.")
+    assert "2-1-0<small>W-L-P on 3 paper bets" in h
+    assert "Counted so far: 1-1-0" in h and "not in the record above: 1-0-0" in h
+    assert "came from the bad-weather rule, not the model" in h and "Why it lost" in h
+
+
+def test_page_shows_a_weather_under_as_the_games_paper_bet():
+    _s = importlib.util.spec_from_file_location("build_picks_page", Path(__file__).resolve().parents[1] / "scripts" / "build_picks_page.py")
+    bp = importlib.util.module_from_spec(_s)
+    _s.loader.exec_module(bp)
+    cand = [dict(market="total", sel="under", line=41.5, odds=-108, p=0.4, ev=-0.1)]
+    over = dict(market="total", sel="over", line=41.5, odds=-110, p=0.55, ev=0.05, stake=1.0)
+    side = dict(market="spread", sel="home", line=-6.5, odds=-110, p=0.55, ev=0.05, stake=1.0)
+    gs = [dict(_game([over, side], gid="2099_16_AAA_BBB", kick="2099-12-27T18:00:00+00:00"), cand=cand),
+          dict(_game([], gid="2099_16_CCC_DDD", kick="2099-12-27T18:00:00+00:00"), cand=cand)]
+    fc = pd.DataFrame({"game_id": [g["id"] for g in gs], "bad_weather": True})
+    assert bp.add_weather_unders(gs, fc, pd.Timestamp("2099-12-25T18:00:00Z")) == 2
+    assert gs[0]["bets"] == [side]  # one total bet per game: the under replaces the model's over
+    t = {"intercept": 45.0, "prediction": 45.0}
+    page = bp.build(gs, {g["id"]: {"margin": dict(t), "total": dict(t), "facts": {}} for g in gs}, "Updated now.")
+    assert page.count("picked by the weather rule") == 2 and "No paper bet" not in page
+    assert page.count("this one comes from the bad-weather rule") == 2
+    assert page.count('<td class="n">weather under</td>') == 1
 
 
 def test_add_weather_unders_only_flagged_future_games():

@@ -46,7 +46,7 @@ All step-4 frames follow one contract, [`src/nfl_market/markets/interface.py`](s
 
 ```bash
 python -m nfl_market.data.nflverse_ext --last-season 2026  # nflverse play-by-play + injury panels (2025 skipped)
-python scripts/price_slate.py --as-of 2026-11-22T12:00Z      # fair spread/total/moneyline prices (default model ridge_v3) -> fair_prices
+python scripts/price_slate.py --as-of 2026-11-22T12:00Z      # fair spread/total/moneyline prices (ridge_v3 spreads, xgb_v3 + TabPFN average totals) -> fair_prices
 python scripts/run_stacking.py                               # stack_v2 walk-forward -> docs/results/step4_stacking.md
 python scripts/run_market_backtest.py --model elo_v1         # benchmark vs nflverse lines (NOT CLV) -> docs/results/step4_markets.md
 ```
@@ -59,7 +59,7 @@ python scripts/run_market_backtest.py --model elo_v1         # benchmark vs nflv
 
 ## Picks page and its refresh
 The private paper-picks page (Picks and Model race tabs) is rebuilt twice a week and graded nightly by scheduled tasks. The steps,
-including the ridge_v3 out-of-fold cache (`scripts/oof_cache.py`), are in [`docs/picks_refresh.md`](docs/picks_refresh.md). The Streamlit
+including the out-of-fold cache (`scripts/oof_cache.py`), are in [`docs/picks_refresh.md`](docs/picks_refresh.md). The Streamlit
 dashboard and MCP server read the local DuckDB store (demo data until you load real quotes), not the page's slate ledger.
 
 ## Odds capture (GitHub Actions)

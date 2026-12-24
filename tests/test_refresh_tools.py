@@ -69,5 +69,16 @@ def test_oof_cache_hit_copies_file_without_rebuilding(tmp_path, monkeypatch):
     cached.parent.mkdir()
     cached.write_bytes(b"parquet-bytes")
     monkeypatch.setattr(oc.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("rebuilt")))
-    assert oc.main(["--cache-dir", str(cached.parent)]) == 0
+    assert oc.main(["--cache-dir", str(cached.parent), "--model", "ridge_v3"]) == 0
     assert oc.OUT.read_bytes() == b"parquet-bytes"
+
+
+def test_oof_cache_joins_both_picks_models(tmp_path, monkeypatch):
+    oc = _load("oof_cache")
+    monkeypatch.setattr(oc, "cache_key", lambda model_id: "k")
+    monkeypatch.setattr(oc, "OUT", tmp_path / "out" / "step3.parquet")
+    for m in ("ridge_v3", "xgb_v3"):
+        pd.DataFrame({"game_id": ["g1"], "model_id": [m]}).to_parquet(tmp_path / f"oof_{m}_k.parquet")
+    monkeypatch.setattr(oc.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("rebuilt")))
+    assert oc.main(["--cache-dir", str(tmp_path)]) == 0
+    assert pd.read_parquet(oc.OUT).model_id.tolist() == ["ridge_v3", "xgb_v3"]

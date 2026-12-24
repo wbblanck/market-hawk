@@ -1,4 +1,4 @@
-"""Plain-language drivers of a ridge model's prediction (``ridge_v1`` / ``ridge_v2`` / ``ridge_v3``).
+"""Plain-language drivers of a prediction from a ridge model (``ridge_v1`` / ``ridge_v2`` / ``ridge_v3``) or an XGBoost one.
 
 The model is a standard-scaled ridge, so each prediction is exactly::
 
@@ -6,7 +6,8 @@ The model is a standard-scaled ridge, so each prediction is exactly::
 
 ``intercept`` is the average game the model was trained on; ``coef_j * z_j`` is how many points feature
 ``j`` moves this game away from that average. Features are grouped into a few named drivers. The
-contributions of the median-imputer's missing-value indicators are added to ``other``. Reading the
+contributions of the median-imputer's missing-value indicators are added to ``other``. For XGBoost the same
+table holds its own per-feature contributions (``pred_contribs``), which also add up to the prediction. Reading the
 result is explanation, not causation: ridge splits credit between correlated features.
 """
 from __future__ import annotations
@@ -38,6 +39,16 @@ def _group_of(feature: str) -> str:
     return "Other"
 
 
+def _grouped(frame: pd.DataFrame, intercept) -> pd.DataFrame:
+    grouped = pd.DataFrame(index=frame.index)
+    for col in frame.columns:
+        name = _group_of(col.replace("missing:", ""))
+        grouped[name] = grouped.get(name, 0.0) + frame[col]
+    grouped["intercept"] = intercept
+    grouped["prediction"] = grouped.sum(axis=1)
+    return grouped
+
+
 def contributions(model, games: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """Per-game driver table for each target ('margin', 'total') of a fitted :class:`FeatureModel`.
 
@@ -48,17 +59,18 @@ def contributions(model, games: pd.DataFrame) -> dict[str, pd.DataFrame]:
     X = model._all_features(model.history_, games)[feats]
     out = {}
     for target, pipe in model.models_.items():
+        if not hasattr(pipe, "steps"):  # XGBoost
+            import xgboost as xgb
+
+            c = pipe.get_booster().predict(xgb.DMatrix(X), pred_contribs=True)
+            out[target] = _grouped(pd.DataFrame(c[:, :-1].astype(float), index=games.index, columns=feats), c[:, -1].astype(float))
+            continue
         imputer, scaler, ridge = pipe.steps[0][1], pipe.steps[1][1], pipe.steps[2][1]
         Z = scaler.transform(imputer.transform(X))
         contrib = Z * ridge.coef_
         names = feats + [f"missing:{feats[i]}" for i in imputer.indicator_.features_]
         frame = pd.DataFrame(contrib, index=games.index, columns=names)
-        grouped = pd.DataFrame(index=games.index)
-        for col in frame.columns:
-            grouped[_group_of(col.replace("missing:", ""))] = grouped.get(_group_of(col.replace("missing:", "")), 0.0) + frame[col]
-        grouped["intercept"] = float(ridge.intercept_)
-        grouped["prediction"] = grouped.sum(axis=1)
-        out[target] = grouped
+        out[target] = _grouped(frame, float(ridge.intercept_))
     return out
 
 

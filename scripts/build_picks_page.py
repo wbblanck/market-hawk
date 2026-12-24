@@ -4,8 +4,8 @@
     python scripts/build_picks_page.py --db /tmp/picks.duckdb --out picks.html [--json picks.json]
 
 Run after ``load_espn_odds.py`` and ``price_slate.py --record-bets`` on the same ``--db``. For every game the
-dropdown refits ``ridge_v3`` (as of now, same rule as ``price_slate``), splits its margin and total prediction
-into drivers (``nfl_market.models.explain``; contributions add up to the prediction) and compares model with
+dropdown refits the models that priced it (as of now, same rule as ``price_slate``: ridge_v3 for the spread, the average of
+xgb_v3 and TabPFN for the over/under), splits the margin and total prediction into drivers (``nfl_market.models.explain``; contributions add up to the prediction) and compares model with
 market. Paper only; the page says so and says what the model cannot see. Stadium forecasts come from the
 ``weather_forecasts.csv`` that ``price_slate.py`` writes next to the db.
 """
@@ -96,6 +96,8 @@ def collect(db: str) -> list[dict]:
             fair_total=fair_line(f[(f.market == "total") & (f.selection == "over")]),
             mkt_total=float(mt.line), p_home=float(f[(f.market == "moneyline") & (f.selection == "home")].p_win_no_push.iloc[0]),
         )
+        tm = f[f.market == "total"].sort_values("written_at_utc")
+        g["total_model"] = str(tm.model_id.iloc[-1]) if len(tm) else None
         cand = []
         for _, r in gq.iterrows():
             m = f[(f.market == r.market) & (f.selection == r.selection)]
@@ -116,7 +118,7 @@ def collect(db: str) -> list[dict]:
 
 
 def explain_all(games_out: list[dict], as_of: pd.Timestamp, forecasts: pd.DataFrame | None = None) -> dict[str, dict]:
-    """Refit the default model (ridge_v3) as of now and return drivers + raw facts per game id."""
+    """Refit the models that priced the slate as of now and return drivers + raw facts per game id."""
     import price_slate as ps
 
     sched = load_games()
@@ -127,19 +129,36 @@ def explain_all(games_out: list[dict], as_of: pd.Timestamp, forecasts: pd.DataFr
     test["label_available_at_utc"] = pd.NaT
     test = test.reset_index(drop=True)
     train = sched[sched["label_available_at_utc"].notna() & (sched["label_available_at_utc"] < as_of)]
-    model = ps.make_model(ps.DEFAULT_MODEL)
-    if forecasts is not None and hasattr(model, "set_forecasts"):
-        model.set_forecasts(forecasts)
-    model = model.fit(train.reset_index(drop=True))
-    C = contributions(model, test)
+    # TabPFN gives no reasons, so the average is explained by xgb_v3's drivers plus one line for where TabPFN moved it
+    total_of = {g["id"]: g.get("total_model") or ps.DEFAULT_MODEL for g in games_out}
+    averaged = {k for k, mid in total_of.items() if mid == ps.DEFAULT_TOTAL_MODEL}
+    total_of.update({k: ps.TOTAL_PARTS[0] for k in averaged})
+    tab = {g["id"]: g.get("raw_tabpfn_total") for g in games_out}
+    fitted = {}
+    for mid in {ps.DEFAULT_MODEL, *total_of.values()}:
+        model = ps.make_model(mid)
+        if forecasts is not None and hasattr(model, "set_forecasts"):
+            model.set_forecasts(forecasts)
+        fitted[mid] = model.fit(train.reset_index(drop=True))
+    model = fitted[ps.DEFAULT_MODEL]
+    drivers = {mid: contributions(m, test) for mid, m in fitted.items()}
     R = raw_facts(model, test)
     res = {}
     for i, gid in enumerate(test.game_id):
         res[gid] = dict(
-            margin=C["margin"].iloc[i].to_dict(), total=C["total"].iloc[i].to_dict(),
+            margin=drivers[ps.DEFAULT_MODEL]["margin"].iloc[i].to_dict(), total=drivers[total_of[gid]]["total"].iloc[i].to_dict(),
             facts={k: (None if pd.isna(v) else float(v)) for k, v in R.iloc[i].items()},
-            sd_margin=float(model.inner_["margin"][1]), sd_total=float(model.inner_["total"][1]))
+            sd_margin=float(model.inner_["margin"][1]), sd_total=float(fitted[total_of[gid]].inner_["total"][1]))
+        if gid in averaged and tab[gid] is not None:
+            t, f = res[gid]["total"], res[gid]["facts"]
+            f["xgb_total"], f["tabpfn_total"] = t["prediction"], tab[gid]
+            t[TABPFN_DRIVER] = (tab[gid] - t["prediction"]) / 2.0
+            t["prediction"] += t[TABPFN_DRIVER]
     return res
+
+
+#: driver name for the second half of the over/under average
+TABPFN_DRIVER = "Second model (TabPFN)"
 
 
 def _fact_line(group: str, g: dict, f: dict) -> str:
@@ -149,6 +168,9 @@ def _fact_line(group: str, g: dict, f: dict) -> str:
         if group.startswith("Play-by-play"):
             return (f"Offence EPA per play over the last 8 games: {h} {v('home_off_epa_l8'):+.2f}, {a} {v('away_off_epa_l8'):+.2f}. "
                     f"Defence (lower is better): {h} {v('home_def_epa_l8'):+.2f}, {a} {v('away_def_epa_l8'):+.2f}.")
+        if group == TABPFN_DRIVER:
+            return (f"XGBoost says {v('xgb_total'):.1f} total points and TabPFN says {v('tabpfn_total'):.1f}. The model's number is their average. "
+                    "TabPFN does not give reasons, so the other bars are XGBoost's.")
         if group.startswith("Quarterback"):
             out = [t for t, k in ((h, "home_qb_out"), (a, "away_qb_out")) if v(k) == 1.0]
             status = (f"{' and '.join(out)}'s expected starter is listed Out or Doubtful." if out
@@ -161,7 +183,7 @@ def _fact_line(group: str, g: dict, f: dict) -> str:
                     f"{a} {v('away_pf_l8'):.1f} / {v('away_pa_l8'):.1f}.")
         if group.startswith("Weather"):
             if v("wx_outdoor") != 1.0:
-                return "Indoor or retractable-roof stadium, so weather does not count."
+                return "Indoor or retractable-roof stadium, so no wind, cold or rain. The bar is the effect of playing indoors."
             if v("wx_wind") is None:
                 return "Outdoor game, but no forecast was available, so the model used an average."
             rain = "rain or snow expected" if v("wx_precip") == 1.0 else "no rain or snow expected"
@@ -200,13 +222,17 @@ def why_html(g: dict, ex: dict, ctx=None) -> str:
     parts.append(f"<h4>How many points</h4><p>The model expects {pt:.1f} total points; the market has {g['mkt_total']:g}. "
                  + (f"The model is {pts(gap_t)} points {'higher' if gap_t > 0 else 'lower'}." if abs(gap_t) >= 0.5 else "They are within half a point.") + "</p>")
     top3 = {n for n, _ in top_drivers(pd.Series(t), 3)}
-    rows_t = sorted(((n, v, _fact_line(n, g, f) if n in top3 else "") for n, v in t.items() if n not in ("intercept", "prediction")), key=lambda r: -abs(r[1]))
+    rows_t = sorted(((n, v, _fact_line(n, g, f) if n in top3 or n == TABPFN_DRIVER else "") for n, v in t.items() if n not in ("intercept", "prediction")), key=lambda r: -abs(r[1]))
     parts.append(picks_theme.driver_bars(rows_t, "fewer points", "more points") +
                  f"<p class=\"fine\">Starting point: the average game in the training data has {t['intercept']:.1f} total points.</p>")
     # Bets
-    if g["bets"]:
+    if g["bets"] or g.get("wx_under"):
         bl = "".join(f"<li><b>{html.escape(pick_text(b['market'], b['sel'], b['line'], g))} {odds(b['odds'])}</b>: the model gives it {b['p']*100:.0f}% to win. "
                      f"At that price you need {100/dec(b['odds']):.0f}% to break even, so the paper edge is {b['ev']*100:+.0f}% per unit staked.</li>" for b in g["bets"])
+        wu = g.get("wx_under")
+        if wu:
+            bl += (f"<li><b>Under {wu['line']:g} {odds(wu['odds'])}</b>: this one comes from the bad-weather rule, not the model. The forecast has 15+ mph wind, rain or snow, "
+                   f"and unders on games like this went {picks_results.WEATHER_BACKTEST} from 2018 to 2024. At this price you need {100/dec(wu['odds']):.0f}% to break even.</li>")
         parts.append(f"<h4>Why a paper bet</h4><ul>{bl}</ul>")
     big = abs(gap_s) >= 3 or abs(gap_t) >= 3
     parts.append("<p class=\"fine\">" + ("A gap this big usually means the market knows something the model does not, such as an injury that is not a quarterback, "
@@ -240,6 +266,16 @@ if(cd&&who){tick();setInterval(tick,30000);}
 """
 
 
+def total_source(games_out: list[dict]) -> str:
+    """Which model the over/unders on this page came from, in words."""
+    ids = {g.get("total_model") for g in games_out} - {None}
+    if ids == {"xgb_v3"}:
+        return "xgb_v3 alone, because TabPFN could not run on this refresh"
+    if ids == {"ridge_v3"}:
+        return "ridge_v3"
+    return "the average of xgb_v3 and TabPFN"
+
+
 def heat_table(games_out: list[dict]) -> str:
     """Slate at a glance: one row per game, cells shaded by how big the model-market gap or edge is (rank beneath, 1 = biggest)."""
     rows = []
@@ -269,7 +305,8 @@ def heat_table(games_out: list[dict]) -> str:
         t_txt = None if gt is None else f'{"Over" if gt > 0 else "Under"} {abs(gt):.1f}'
         e_txt = None if ev is None else f"{ev*100:+.0f}%"
         body.append(f'<tr><td><a href="#g-{g["id"]}"><span class="lgp">{picks_theme.logo(g["away"], "lg lgs")}{picks_theme.logo(g["home"], "lg lgs")}</span>{g["away"]} @ {g["home"]}</a><span class="t">{ko.strftime("%a %-I:%M %p")}</span></td>'
-                    + cell(gs, rs.get(i), 1, s_txt) + cell(gt, rt.get(i), 2, t_txt) + cell(ev, re_.get(i), 3, e_txt) + "</tr>")
+                    + cell(gs, rs.get(i), 1, s_txt) + cell(gt, rt.get(i), 2, t_txt)
+                    + ('<td class="n">weather under</td>' if ev is None and g.get("wx_under") else cell(ev, re_.get(i), 3, e_txt)) + "</tr>")
     return ('<div class="heat-wrap"><table class="heat"><caption class="fine" style="text-align:left;caption-side:top;margin-bottom:4px">'
             'Slate at a glance. Darker means a bigger gap between model and market. The small number is the rank among these games, 1 is biggest. '
             'Spread shows which team the model likes more than the market does.</caption>'
@@ -277,9 +314,11 @@ def heat_table(games_out: list[dict]) -> str:
 
 
 def add_weather_unders(games_out: list[dict], forecasts: pd.DataFrame | None, now: pd.Timestamp) -> int:
-    """Research tracker (Will, 2026-11-29): a 1-unit paper under on each game the bad-weather rule flags.
+    """A 1-unit paper under on each game the bad-weather rule flags, a regular paper pick since 2026-12-24 (Will).
 
-    Kept apart from the model's bets (``wx_under``, its own record in Results). Backtest 2018-2024: 141-92-2
+    Stored as ``wx_under`` rather than in ``bets`` because it has no model probability or edge; ``picks_results.grade`` puts it in
+    the main record. It is the game's one total bet, so a model total bet on a flagged game is dropped here (price_slate already
+    does that; this covers a forecast that turned bad after pricing). Backtest 2018-2024: 141-92-2
     (docs/results/experiments/weather_under_rule.md). Not recorded inside 15 minutes of kickoff.
     """
     if forecasts is None or forecasts.empty or "bad_weather" not in forecasts:
@@ -293,6 +332,7 @@ def add_weather_unders(games_out: list[dict], forecasts: pd.DataFrame | None, no
              and c["line"] is not None and np.isclose(c["line"], g["mkt_total"])]
         if u:
             g["wx_under"] = dict(market="total", sel="under", line=g["mkt_total"], odds=u[0]["odds"], stake=1.0)
+            g["bets"] = [b for b in g["bets"] if b["market"] != "total"]
             n += 1
     return n
 
@@ -311,7 +351,8 @@ def add_model_numbers(games_out: list[dict], mp: pd.DataFrame | None) -> None:
         r = m.loc[g["id"]]
         for k, c in (("raw_total", "raw_pred_total"), ("raw_home_margin", "raw_pred_margin"),
                      ("w_total", "w_total"), ("w_margin", "w_margin"),
-                     ("raw_blend_total", "raw_total_blend"), ("raw_xgb_total", "raw_total_xgb_v3")):
+                     ("raw_blend_total", "raw_total_blend"), ("raw_xgb_total", "raw_total_xgb_v3"),
+                     ("raw_ridge_total", "raw_total_ridge_v3"), ("raw_tabpfn_total", "raw_total_tabpfn_v2")):
             if c in r and pd.notna(r[c]):
                 g[k] = float(r[c])
 
@@ -352,12 +393,13 @@ def add_blend_tracker(games_out: list[dict], now: pd.Timestamp) -> int:
     """
     n = 0
     for g in games_out:
-        if g.get("blend_total") or g.get("raw_blend_total") is None or g.get("raw_total") is None \
+        ridge = g.get("raw_ridge_total", g.get("raw_total"))   # raw_total was ridge_v3's number until the over/under switch
+        if g.get("blend_total") or g.get("raw_blend_total") is None or ridge is None \
                 or now >= pd.Timestamp(g["kick"]) - pd.Timedelta(minutes=15):
             continue
-        rec = dict(line=g["mkt_total"], raw_ridge=round(g["raw_total"], 2), raw_blend=round(g["raw_blend_total"], 2),
+        rec = dict(line=g["mkt_total"], raw_ridge=round(ridge, 2), raw_blend=round(g["raw_blend_total"], 2),
                    at=now.isoformat())
-        for key, raw in (("blend_bet", g["raw_blend_total"]), ("ridge_bet", g["raw_total"])):
+        for key, raw in (("blend_bet", g["raw_blend_total"]), ("ridge_bet", ridge)):
             edge = raw - g["mkt_total"]
             rec[key] = None
             if abs(edge) < BLEND_EDGE:
@@ -475,7 +517,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
             f'{"" if started else best_html(best, g, b)}</div>' for b in g["bets"])
         wu = g.get("wx_under")
         wxu = (f'<div class="bet"><span class="pick">Under {wu["line"]:g}</span> <span class="odds">{odds(wu["odds"])}</span>'
-               '<span class="meta">Weather under: bad-weather forecast, tracked separately from the model · 1 unit</span>'
+               '<span class="meta">Weather under: bad-weather forecast, picked by the weather rule rather than the model · 1 unit</span>'
                f'{"" if started else best_html(best, g, dict(wu, market="total", sel="under"))}</div>'
                if wu else "")
         et = g.get("early_total")
@@ -500,7 +542,9 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
             f'{html.escape(watch_list.label(w))}. Unproven pattern from the backtest, tracked separately · 1 unit</span>'
             f'{"" if started or any((b["market"], b["sel"], b["line"]) == (w["market"], w["sel"], w["line"]) for b in g["bets"]) else best_html(best, g, w)}</div>'
             for w in g.get("watch") or [])
-        if not bets and started:
+        if not bets and wu:
+            pass  # the weather under is this game's paper bet
+        elif not bets and started:
             top = sorted(g["cand"], key=lambda z: -z["ev"])[:2]
             lean = "; ".join(f'{pick_text(c["market"], c["sel"], c["line"], g)} {odds(c["odds"])} (edge {c["ev"]*100:+.0f}%)' for c in top)
             bets = f'<span class="none">Inside the 15-minute pre-kickoff window, so no paper bet can be recorded. Model leaned {html.escape(lean)}.</span>'
@@ -542,6 +586,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
     chips = '<button class="chip" type="button" data-day="all" aria-pressed="true">All games</button>' + "".join(
         f'<button class="chip" type="button" data-day="{d}" aria-pressed="false">{d}</button>' for d in days)
     heat = heat_table(games_out)
+    total_txt = total_source(games_out)
     nxt = next((g for g in games_out if pd.Timestamp(g["kick"]) > now), None)
     nxt_txt = f'{nxt["away"]} at {nxt["home"]}' if nxt else "No upcoming games on this page"
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -552,18 +597,18 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <style>{PAGE_CSS}{shadow_results.RACE_CSS}</style></head><body>{picks_theme.logo_defs()}<div class="wrap">
 <header><p class="kicker">NFL paper picks</p><h1>Market Hawk</h1>
 <p class="sub">Where the model and the market disagree, game by game. Each strip below is one number line: the market is the teal bar, the model is the orange dot, and after the game the result lands as a dark diamond.</p>
-<p class="stamp">{html.escape(stamp)} Model ridge_v3 (with stadium weather forecasts) against DraftKings prices via ESPN. Paper bets are quarter-Kelly, capped at 1 unit on a 100-unit bankroll.</p>
+<p class="stamp">{html.escape(stamp)} Spreads from ridge_v3, over/unders from {total_txt} (with stadium weather forecasts), against DraftKings prices via ESPN. Paper bets are quarter-Kelly, capped at 1 unit on a 100-unit bankroll.</p>
 {picks_results.fresh_html(now, now, n_final)}</header>
 <nav class="tabs" role="tablist" aria-label="Page sections"><button type="button" role="tab" data-tab="picks" aria-selected="true">Picks</button>\
 <button type="button" role="tab" data-tab="race" aria-selected="false">Model race</button></nav>
 <div class="tabpane" id="tab-picks">
 <div class="warn"><b>Treat these as a test of the plumbing, not as betting advice.</b>
-<p>In the 2015 to 2024 backtest the model is a little better than the old one but still not better than the closing line. It now sees the stadium weather forecast, which made its totals more accurate in the backtest but did not beat the line. It sees nothing from the 2025 season (held out on purpose), and the injury data is whatever nflverse had at pricing time. Total bets are skipped on outdoor games forecast for 15+ mph wind or rain.</p>
+<p>In the 2015 to 2024 backtest the model is a little better than the old one but still not better than the closing line. It now sees the stadium weather forecast, which made its totals more accurate in the backtest but did not beat the line. It sees nothing from the 2025 season (held out on purpose), and the injury data is whatever nflverse had at pricing time. On outdoor games forecast for 15+ mph wind or rain, the paper bet on the total is the under, whatever the model says.</p>
 <p>Since Nov 29 the model's numbers are blended with the market before edges are worked out (the backtest showed its raw disagreement with the line is mostly noise): about 10% model near kickoff, up to about 30-45% six days out. "Model alone" shows the unblended number.</p></div>
 <details class="how"><summary>How to read this page</summary>
 <p><b>The strip.</b> Each game has one number line for the spread and one for the total. The teal bar is where the market (DraftKings) has the line. The orange dot is where the model thinks the line should be. The shaded stretch between them is the disagreement. After a game ends, a dark diamond shows what actually happened.</p>
 <p><b>Spread side.</b> On the spread strip, right means the home team is favoured by more and left means the away team is. The thin tick in the middle is a pick'em game.</p>
-<p><b>Paper bets.</b> When the model's edge over the price is at least 2%, the page records a pretend 1-unit bet. Nothing is ever staked. "Units" is the profit or loss on those pretend bets: a win at +200 is +2.00 units, a loss is -1.00.</p>
+<p><b>Paper bets.</b> When the model's edge over the price is at least 2%, the page records a pretend 1-unit bet. Games with a bad-weather forecast also get a pretend 1-unit bet on the under; that comes from a weather rule, not the model. Nothing is ever staked. "Units" is the profit or loss on those pretend bets: a win at +200 is +2.00 units, a loss is -1.00.</p>
 <p><b>Best price.</b> Where the same side was cheapest when the page was built, across sportsbooks and exchanges, with the exchange's fee already taken off (fees checked {best_price.FEES_CHECKED}). Only the same line or a better number counts, and a better number is weighed against its price using how often games land on each margin. The pick, and the DraftKings price it is graded on, do not change.</p>
 <p><b>Status.</b> Open means a paper bet could still be recorded. Locked means kickoff is within 15 minutes or has passed. Final means the score is in and the bet is settled in Results.</p>
 <p><b>Big gap.</b> The model and market differ by 3 points or more. That usually means the market knows something the model cannot see, so treat it as a question, not an opportunity.</p>
@@ -578,8 +623,8 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <div class="board">{''.join(cards)}</div></section>
 {scorecard}
 <ul class="notes">
-<li>Spreads and totals both come from ridge_v3 (ridge_v2 plus stadium weather), trained on 1999 to 2024 plus completed 2026 games.</li>
-<li>Paper bets allow one spread bet per game plus one total. Moneylines are shown as info only (from Nov 29; earlier moneyline bets stay on the record), because underdog moneylines took almost every side pick before.</li>
+<li>Spreads come from ridge_v3 and over/unders from {total_txt}. ridge_v3 and xgb_v3 train on 1999 to 2024 plus completed 2026 games, TabPFN on 2017 to 2024. Over/unders came from ridge_v3 through the Dec 23, 2026 refresh.</li>
+<li>Paper bets allow one spread bet per game plus one total. In bad weather the total bet is always the under, counted in the record for games from Dec 24, 2026 on. Moneylines are shown as info only (from Nov 29; earlier moneyline bets stay on the record), because underdog moneylines took almost every side pick before.</li>
 <li>Prices move. A quote older than 3 hours is too stale to stake by the model's own rules, and no bet can be recorded within 15 minutes of kickoff, so re-run before each kickoff.</li>
 </ul></div>
 <div class="tabpane" id="tab-race" hidden>{race}</div></div><script>{JS}</script><script>{shadow_results.TAB_JS}</script></body></html>"""
@@ -639,8 +684,8 @@ def main(argv=None) -> int:
         scorecard = None
     best = load_best_prices(a.prices, Path(a.db).with_name("market_ladder.csv"), now)
     Path(a.out).write_text(build(games_out, explain, stamp, results, ctx, race, n_final, scorecard, best))
-    print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out)} paper bets, "
-          f"{n_wx} weather unders, {n_wl} watch-list notes, {n_bl} blend-tracker games, {n_tz} teaser legs")
+    print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out) + n_wx} paper bets "
+          f"({n_wx} of them weather unders), {n_wl} watch-list notes, {n_bl} blend-tracker games, {n_tz} teaser legs")
     return 0
 
 

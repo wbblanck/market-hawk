@@ -97,5 +97,5 @@ class WeatherXGB(XGBModel):
 
 
 def xgb_v3(forecasts=None) -> WeatherXGB:
-    """``xgb_v3``: xgb_v2 plus game weather. Used only for the blend tracker (ridge_v3 + xgb_v3 totals)."""
+    """``xgb_v3``: xgb_v2 plus game weather. Prices the over/unders of the picks page (``price_slate.py``)."""
     return WeatherXGB("xgb_v3", forecasts=forecasts)

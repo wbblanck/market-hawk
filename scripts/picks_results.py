@@ -60,6 +60,12 @@ def _legacy(g: dict) -> dict:
                 mkt_spread_odds=int(g["mkt_spread_odds"]), bets=bets)
 
 
+#: Will, 2026-12-24: weather unders count as regular paper picks. Games kicking off from this date on are in the main record;
+#: earlier ones were logged as a separate test and stay out of it, so the past record does not change after the fact.
+WEATHER_UNDERS_COUNT_FROM = pd.Timestamp("2026-12-24", tz="America/New_York")
+WEATHER_BACKTEST = "141-92-2 (60.5%)"
+
+
 def load_ledger(picks_dir: str | Path) -> dict[str, dict]:
     """game_id -> the slate record to settle.
 
@@ -119,7 +125,10 @@ def grade(ledger: dict[str, dict], scores: pd.DataFrame) -> list[dict]:
         if g.get("wx_under"):
             b = g["wx_under"]
             res = settle("total", "under", b["line"], margin, total)
-            wx = dict(b, result=res, pnl=pnl_units(res, b.get("stake", 1.0), b["odds"]))
+            wx = dict(b, result=res, pnl=pnl_units(res, b.get("stake", 1.0), b["odds"]), src="weather",
+                      counted=pd.Timestamp(g["kick"]) >= WEATHER_UNDERS_COUNT_FROM)
+            if wx["counted"]:
+                bets.append(wx)
         wl = []
         for b in g.get("watch") or []:
             res = settle(b["market"], b["sel"], b.get("line"), margin, total)
@@ -204,7 +213,9 @@ def missed_html(b: dict, r: dict) -> str:
         if fair is not None:
             mc = abs(act - line) < abs(act - fair)
             lines.append(f"The model had {fair:.1f} ({abs(act - fair):.1f} off) and the market had {line:g} ({abs(act - line):.1f} off), so the {'market' if mc else 'model'} was closer.")
-        d = _drv(ex, "total", 1 if over else -1)
+        if b.get("src") == "weather":
+            lines.append(f"This pick came from the bad-weather rule, not the model. Unders on games like this went {WEATHER_BACKTEST} from 2018 to 2024, so about 4 in 10 lose.")
+        d = None if b.get("src") == "weather" else _drv(ex, "total", 1 if over else -1)
         if d:
             lines.append(f"The biggest reason the model leaned {b['sel']} was {d}.")
     else:
@@ -226,7 +237,8 @@ def missed_html(b: dict, r: dict) -> str:
             lines.append(c)
     if p:
         lines.append(f"The model gave this bet {p * 100:.0f}% to win, so it loses about {round((1 - p) * 10)} times in 10 even when the model is right. One loss is not a verdict.")
-    return '<details class="missed"><summary>What the model missed</summary>' + "".join(f"<p>{html.escape(x)}</p>" for x in lines) + "</details>"
+    title = "Why it lost" if b.get("src") == "weather" else "What the model missed"
+    return f'<details class="missed"><summary>{title}</summary>' + "".join(f"<p>{html.escape(x)}</p>" for x in lines) + "</details>"
 
 
 def _card(r: dict) -> str:
@@ -253,25 +265,31 @@ def _card(r: dict) -> str:
                    + f'<span><i class="k m"></i>Market <b>{r["mkt_total"]:g}</b></span>'
                    + f'<span><i class="k a"></i>Result <b>{r["total"]:g}</b></span></div></div>')
     bl = [f'<div class="bet">{_dot(b["result"])} <span class="pick">{html.escape(pick_txt(b["market"], b["sel"], b.get("line"), h, a))}</span> '
-          f'<span class="odds">{odds_txt(b["odds"])}</span><span class="odds">{b["pnl"]:+.2f}u</span></div>' for b in r["graded_bets"]]
+          f'<span class="odds">{odds_txt(b["odds"])}</span><span class="odds">{b["pnl"]:+.2f}u</span>'
+          f'{"<span class=meta>Weather under</span>" if b.get("src") == "weather" else ""}</div>' for b in r["graded_bets"]]
     lost = "".join(missed_html(b, r) for b in r["graded_bets"] if b["result"] == "loss")
     out.append('<div class="bets">' + ("".join(bl) if bl else '<span class="none">No paper bet on this game.</span>') + lost + "</div></article>")
     return "".join(out)
 
 
 def weather_under_html(rows: list[dict]) -> str:
-    """Separate record for the weather-under research tracker (not part of the model's record above)."""
+    """The weather unders on their own: the part inside the record above, and the earlier part that was a separate test."""
     wx = [(r, r["graded_wx"]) for r in rows if r.get("graded_wx")]
-    if not wx:
-        return ('<p class="fine"><b>Weather unders</b> (separate test, started Nov 29): a 1-unit paper under on every game '
-                'the bad-weather rule flags. None settled yet. Backtest 2018-2024: 141-92-2, 60.5%.</p>')
-    w = sum(b["result"] == "win" for _, b in wx)
-    l = sum(b["result"] == "loss" for _, b in wx)
-    p = sum(b["result"] == "push" for _, b in wx)
-    u = sum(b["pnl"] for _, b in wx)
-    games = "; ".join(f'{r["away"]} @ {r["home"]} Under {b["line"]:g}: {b["result"]}' for r, b in wx)
-    return (f'<p class="fine"><b>Weather unders</b> (separate test, not in the record above): {w}-{l}-{p}, {u:+.2f} units. '
-            f'Backtest 2018-2024 was 141-92-2 (60.5%). {html.escape(games)}.</p>')
+    head = ('<p class="fine"><b>Weather unders</b>: a 1-unit paper under on every game the bad-weather rule flags. '
+            'They count in the record above for games from Dec 24, 2026 on. ')
+
+    def part(counted: bool) -> str:
+        bs = [(r, b) for r, b in wx if b["counted"] == counted]
+        if not bs:
+            return ""
+        n = {k: sum(b["result"] == k for _, b in bs) for k in ("win", "loss", "push")}
+        games = "; ".join(f'{r["away"]} @ {r["home"]} Under {b["line"]:g}: {b["result"]}' for r, b in bs)
+        return f'{n["win"]}-{n["loss"]}-{n["push"]}, {sum(b["pnl"] for _, b in bs):+.2f} units ({html.escape(games)}). '
+
+    now_, before = part(True), part(False)
+    return (head + f'Counted so far: {now_ or "none settled yet. "}'
+            + (f'Before that, as a separate test and not in the record above: {before}' if before else "")
+            + f'Backtest 2018-2024: {WEATHER_BACKTEST}.</p>')
 
 
 def watch_list_html(rows: list[dict]) -> str:
