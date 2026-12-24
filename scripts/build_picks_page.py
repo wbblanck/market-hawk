@@ -183,7 +183,7 @@ def _fact_line(group: str, g: dict, f: dict) -> str:
                     f"{a} {v('away_pf_l8'):.1f} / {v('away_pa_l8'):.1f}.")
         if group.startswith("Weather"):
             if v("wx_outdoor") != 1.0:
-                return "Indoor or retractable-roof stadium, so weather does not count."
+                return "Indoor or retractable-roof stadium, so no wind, cold or rain. The bar is the effect of playing indoors."
             if v("wx_wind") is None:
                 return "Outdoor game, but no forecast was available, so the model used an average."
             rain = "rain or snow expected" if v("wx_precip") == 1.0 else "no rain or snow expected"
