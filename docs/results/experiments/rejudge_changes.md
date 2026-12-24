@@ -19,10 +19,8 @@ friendlier starting guess (true differences of about 1 or 3 points of win rate o
 | Everything else on spreads | leave as is | mostly under 50%, best about 60% | about zero or negative |
 
 - **Over/unders: 60 of 70 versions did better than ridge_v3** in the games where they differ (16,030-15,140 pooled; the same game counts many times). ridge_v3 is one of the weaker over/under models.
-- **Spreads: only 20 of 70 did better** (14,414-15,056 pooled). ridge_v3 is already one of the better spread models, so most changes hurt.
+- **Spreads: only 18 of 70 did better** (15,777-16,453 pooled). ridge_v3 is already one of the better spread models, so most changes hurt.
 - No version was profitable at -110 over the full period. This makes the over/under picks less bad on the evidence we have; it does not make them a winning bet.
-
-(The two pooled counts were taken before the quarterback-rating TabPFN re-runs below.)
 
 ## Over/unders, record in the games where the change picks the other side from ridge_v3
 
@@ -69,9 +67,9 @@ friendlier starting guess (true differences of about 1 or 3 points of win rate o
 | ridge with past-lines team rating | 74-68 | 42-35 | 2-3 | 118-106 (52.7%) | 59-70% | -0.014 |
 | ridge + XGBoost | 78-73 | 46-42 | 13-14 | 137-129 (51.5%) | 56-63% | -0.006 |
 | TabPFN with QB ratings | 187-194 | 145-135 | 30-31 | 362-360 (50.1%) | 51-53% | -0.038 |
-| TabPFN, both | not run | 125-107 | 28-34 | 153-141 (52.0%) | 59-69% | -0.102 |
+| TabPFN, both | 175-176 | 125-107 | 28-34 | 328-317 (50.9%) | 58-64% | -0.078 |
 | ridge + TabPFN with QB ratings | 124-130 | 110-92 | 14-18 | 248-240 (50.8%) | 56-61% | -0.067 |
-| ridge + TabPFN, both | not run | 98-86 | 18-23 | 116-109 (51.6%) | 55-62% | -0.115 |
+| ridge + TabPFN, both | 136-135 | 98-86 | 18-23 | 252-244 (50.8%) | 56-61% | -0.095 |
 | TabPFN | 133-149 | 74-85 | 24-30 | 231-264 (46.7%) | 27-12% | +0.022 |
 | **XGBoost (xgb_v3)** | 142-151 | 83-89 | 29-34 | 254-274 (48.1%) | 36-24% | +0.034 |
 | LightGBM | 147-166 | 88-88 | 28-34 | 263-288 (47.7%) | 33-19% | +0.039 |
@@ -79,7 +77,7 @@ friendlier starting guess (true differences of about 1 or 3 points of win rate o
 | ridge, closing-line training | 68-72 | 49-58 | 12-14 | 129-144 (47.3%) | 39-26% | -0.012 |
 | ridge, half earned score | 56-65 | 50-51 | 9-14 | 115-130 (46.9%) | 39-26% | +0.011 |
 
-- Before the re-run the leader was ridge + TabPFN with quarterback ratings (124-110). On 2015-20, which it had not been run on, it went 124-130, so it is now about even.
+- Before the re-run the leader was ridge + TabPFN with quarterback ratings (124-110). On 2015-20, which it had not been run on, it went 124-130, so it is now about even. The two versions with both ideas fell back the same way (175-176 and 136-135).
 - Quarterback ratings in ridge_v3 are the best remaining idea, with smaller misses too. But the gain is not in the games they are about: where the starter differs from usual, ridge_v3 went 389-367 and the
   rated version 378-378 (2015-24). The gain comes from all other games, which makes it look more like luck. It also needs past closing lines as an input, which the models do not use today.
 
