@@ -16,12 +16,12 @@ Covers the NFL games in the next 7 days. Stop and say exactly what failed rather
    `python -c "import sys; sys.path.insert(0,'src'); from nfl_market.data.games import download_games; download_games(refresh=True)"`.
    Then `python -m nfl_market.data.nflverse_ext` (EPA, injury and game-weather panels; the models will not run without them).
 2. Out-of-fold predictions for the price distributions: `python scripts/oof_cache.py`. It reuses the saved ridge_v3
-   walk-forward from `/mnt/project-files/market-hawk/cache/` when nothing it depends on has changed (a few seconds),
-   otherwise it rebuilds ridge_v3 only (about 3 minutes) and saves it. It prints `cache hit` or `cache miss`; say which in
-   the summary. It leaves `data/processed/step3_oof_predictions.parquet` ready for step 6. The full all-model report
+   (spreads) and xgb_v3 (over/unders) walk-forwards from `/mnt/project-files/market-hawk/cache/` when nothing it depends on has changed (a few seconds),
+   otherwise it rebuilds the one that changed (a few minutes each) and saves it. It prints `cache hit` or `cache miss` per
+   model; say which in the summary. It leaves `data/processed/step3_oof_predictions.parquet` ready for step 6. The full all-model report
    (`python scripts/run_walkforward.py --bootstrap 50`, about 14 minutes, writes `docs/results/step3_walkforward.md`) is
    not part of a refresh. If `oof_cache.py` is missing or fails twice, fall back to
-   `python scripts/run_walkforward.py --models ridge_v3 --oof-only` and say so.
+   `python scripts/run_walkforward.py --models ridge_v3,xgb_v3 --oof-only` and say so.
 3. Odds: site.api.espn.com is blocked by the cloud proxy, so fetch
    `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?limit=100` with the Firecrawl scrape tool
    (formats `["rawHtml"]`, maxAge 0). Do NOT pass a dates range (HTTP 400). The response is large and is saved to a file;
@@ -44,8 +44,8 @@ Covers the NFL games in the next 7 days. Stop and say exactly what failed rather
      Q4 a line `### <name>`, then `<temp> °F`, `air<wind> mph`, `Prec. Prob.: <n> %` and `Gusts: <n> mph` copied from the
      page. Pages for games more than a few days out may not have quarter forecasts yet; that is fine.
 6. `python scripts/price_slate.py --days 7 --db /tmp/picks.duckdb --record-bets --weather-dir /tmp/weather --nflweather-dir /tmp/nflweather`
-   (no paper bet can be recorded within 15 minutes of kickoff; the page says so). The default model (ridge_v3) uses the
-   forecasts for its totals. No total bets are recorded on outdoor games forecast for 15+ mph wind or 1+ mm of rain/snow
+   (no paper bet can be recorded within 15 minutes of kickoff; the page says so). The default takes spreads from ridge_v3 and
+   over/unders from xgb_v3, both with the forecasts (`docs/results/experiments/rejudge_changes.md`). No total bets are recorded on outdoor games forecast for 15+ mph wind or 1+ mm of rain/snow
    by Open-Meteo, or for 15+ mph wind or a 50%+ average in-game chance of rain by NFLWeather; the output lists those games
    and any "forecast unavailable" ones. Say it as "moved to the weather-under tracker", not "blocked".
 6b. Model race shadow ledger (about 10 minutes, half of it training `tft_v1`): `pip install "scikit-learn<1.10" tabpfn==10.3.0` once (TabPFN 10.3.0

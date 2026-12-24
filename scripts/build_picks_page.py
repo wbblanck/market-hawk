@@ -4,8 +4,8 @@
     python scripts/build_picks_page.py --db /tmp/picks.duckdb --out picks.html [--json picks.json]
 
 Run after ``load_espn_odds.py`` and ``price_slate.py --record-bets`` on the same ``--db``. For every game the
-dropdown refits ``ridge_v3`` (as of now, same rule as ``price_slate``), splits its margin and total prediction
-into drivers (``nfl_market.models.explain``; contributions add up to the prediction) and compares model with
+dropdown refits the models that priced it (as of now, same rule as ``price_slate``: ridge_v3 for the spread, xgb_v3 for
+the over/under), splits the margin and total prediction into drivers (``nfl_market.models.explain``; contributions add up to the prediction) and compares model with
 market. Paper only; the page says so and says what the model cannot see. Stadium forecasts come from the
 ``weather_forecasts.csv`` that ``price_slate.py`` writes next to the db.
 """
@@ -96,6 +96,8 @@ def collect(db: str) -> list[dict]:
             fair_total=fair_line(f[(f.market == "total") & (f.selection == "over")]),
             mkt_total=float(mt.line), p_home=float(f[(f.market == "moneyline") & (f.selection == "home")].p_win_no_push.iloc[0]),
         )
+        tm = f[f.market == "total"].sort_values("written_at_utc")
+        g["total_model"] = str(tm.model_id.iloc[-1]) if len(tm) else None
         cand = []
         for _, r in gq.iterrows():
             m = f[(f.market == r.market) & (f.selection == r.selection)]
@@ -116,7 +118,7 @@ def collect(db: str) -> list[dict]:
 
 
 def explain_all(games_out: list[dict], as_of: pd.Timestamp, forecasts: pd.DataFrame | None = None) -> dict[str, dict]:
-    """Refit the default model (ridge_v3) as of now and return drivers + raw facts per game id."""
+    """Refit the models that priced the slate as of now and return drivers + raw facts per game id."""
     import price_slate as ps
 
     sched = load_games()
@@ -127,18 +129,22 @@ def explain_all(games_out: list[dict], as_of: pd.Timestamp, forecasts: pd.DataFr
     test["label_available_at_utc"] = pd.NaT
     test = test.reset_index(drop=True)
     train = sched[sched["label_available_at_utc"].notna() & (sched["label_available_at_utc"] < as_of)]
-    model = ps.make_model(ps.DEFAULT_MODEL)
-    if forecasts is not None and hasattr(model, "set_forecasts"):
-        model.set_forecasts(forecasts)
-    model = model.fit(train.reset_index(drop=True))
-    C = contributions(model, test)
+    fitted = {}
+    for mid in {ps.DEFAULT_MODEL, *(g.get("total_model") or ps.DEFAULT_MODEL for g in games_out)}:
+        model = ps.make_model(mid)
+        if forecasts is not None and hasattr(model, "set_forecasts"):
+            model.set_forecasts(forecasts)
+        fitted[mid] = model.fit(train.reset_index(drop=True))
+    model = fitted[ps.DEFAULT_MODEL]
+    drivers = {mid: contributions(m, test) for mid, m in fitted.items()}
+    total_of = {g["id"]: g.get("total_model") or ps.DEFAULT_MODEL for g in games_out}
     R = raw_facts(model, test)
     res = {}
     for i, gid in enumerate(test.game_id):
         res[gid] = dict(
-            margin=C["margin"].iloc[i].to_dict(), total=C["total"].iloc[i].to_dict(),
+            margin=drivers[ps.DEFAULT_MODEL]["margin"].iloc[i].to_dict(), total=drivers[total_of[gid]]["total"].iloc[i].to_dict(),
             facts={k: (None if pd.isna(v) else float(v)) for k, v in R.iloc[i].items()},
-            sd_margin=float(model.inner_["margin"][1]), sd_total=float(model.inner_["total"][1]))
+            sd_margin=float(model.inner_["margin"][1]), sd_total=float(fitted[total_of[gid]].inner_["total"][1]))
     return res
 
 
@@ -311,7 +317,8 @@ def add_model_numbers(games_out: list[dict], mp: pd.DataFrame | None) -> None:
         r = m.loc[g["id"]]
         for k, c in (("raw_total", "raw_pred_total"), ("raw_home_margin", "raw_pred_margin"),
                      ("w_total", "w_total"), ("w_margin", "w_margin"),
-                     ("raw_blend_total", "raw_total_blend"), ("raw_xgb_total", "raw_total_xgb_v3")):
+                     ("raw_blend_total", "raw_total_blend"), ("raw_xgb_total", "raw_total_xgb_v3"),
+                     ("raw_ridge_total", "raw_total_ridge_v3")):
             if c in r and pd.notna(r[c]):
                 g[k] = float(r[c])
 
@@ -352,12 +359,13 @@ def add_blend_tracker(games_out: list[dict], now: pd.Timestamp) -> int:
     """
     n = 0
     for g in games_out:
-        if g.get("blend_total") or g.get("raw_blend_total") is None or g.get("raw_total") is None \
+        ridge = g.get("raw_ridge_total", g.get("raw_total"))   # raw_total was ridge_v3's number until the over/under switch
+        if g.get("blend_total") or g.get("raw_blend_total") is None or ridge is None \
                 or now >= pd.Timestamp(g["kick"]) - pd.Timedelta(minutes=15):
             continue
-        rec = dict(line=g["mkt_total"], raw_ridge=round(g["raw_total"], 2), raw_blend=round(g["raw_blend_total"], 2),
+        rec = dict(line=g["mkt_total"], raw_ridge=round(ridge, 2), raw_blend=round(g["raw_blend_total"], 2),
                    at=now.isoformat())
-        for key, raw in (("blend_bet", g["raw_blend_total"]), ("ridge_bet", g["raw_total"])):
+        for key, raw in (("blend_bet", g["raw_blend_total"]), ("ridge_bet", ridge)):
             edge = raw - g["mkt_total"]
             rec[key] = None
             if abs(edge) < BLEND_EDGE:
@@ -552,7 +560,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <style>{PAGE_CSS}{shadow_results.RACE_CSS}</style></head><body>{picks_theme.logo_defs()}<div class="wrap">
 <header><p class="kicker">NFL paper picks</p><h1>Market Hawk</h1>
 <p class="sub">Where the model and the market disagree, game by game. Each strip below is one number line: the market is the teal bar, the model is the orange dot, and after the game the result lands as a dark diamond.</p>
-<p class="stamp">{html.escape(stamp)} Model ridge_v3 (with stadium weather forecasts) against DraftKings prices via ESPN. Paper bets are quarter-Kelly, capped at 1 unit on a 100-unit bankroll.</p>
+<p class="stamp">{html.escape(stamp)} Spreads from ridge_v3, over/unders from xgb_v3 (both with stadium weather forecasts), against DraftKings prices via ESPN. Paper bets are quarter-Kelly, capped at 1 unit on a 100-unit bankroll.</p>
 {picks_results.fresh_html(now, now, n_final)}</header>
 <nav class="tabs" role="tablist" aria-label="Page sections"><button type="button" role="tab" data-tab="picks" aria-selected="true">Picks</button>\
 <button type="button" role="tab" data-tab="race" aria-selected="false">Model race</button></nav>
@@ -578,7 +586,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <div class="board">{''.join(cards)}</div></section>
 {scorecard}
 <ul class="notes">
-<li>Spreads and totals both come from ridge_v3 (ridge_v2 plus stadium weather), trained on 1999 to 2024 plus completed 2026 games.</li>
+<li>Spreads come from ridge_v3 and over/unders from xgb_v3, both trained on 1999 to 2024 plus completed 2026 games. Over/unders came from ridge_v3 through the Dec 23, 2026 refresh.</li>
 <li>Paper bets allow one spread bet per game plus one total. Moneylines are shown as info only (from Nov 29; earlier moneyline bets stay on the record), because underdog moneylines took almost every side pick before.</li>
 <li>Prices move. A quote older than 3 hours is too stale to stake by the model's own rules, and no bet can be recorded within 15 minutes of kickoff, so re-run before each kickoff.</li>
 </ul></div>

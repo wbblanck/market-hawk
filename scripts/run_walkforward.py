@@ -40,7 +40,7 @@ from nfl_market.models.folds import FOLD_TABLE_ID, fold_table  # noqa: E402
 from nfl_market.models.ridge_model import RidgeModel, ridge_v2, ridge_v3  # noqa: E402
 from nfl_market.models.runner import (attach_outcomes, folds_won, game_metrics, metrics_table,  # noqa: E402
                                       paired_bootstrap, run_walkforward)
-from nfl_market.models.xgb_model import XGBModel, xgb_v2  # noqa: E402
+from nfl_market.models.xgb_model import XGBModel, xgb_v2, xgb_v3  # noqa: E402
 
 OUT_PRED = ROOT / "data" / "processed" / "step3_oof_predictions.parquet"
 #: static section; its numbers come from tests/test_parity_models.py (REPORT) against the committed goldens
@@ -143,6 +143,7 @@ def main() -> None:
     if args.models:
         if not args.oof_only:
             raise SystemExit("--models needs --oof-only (the full report compares every model with elo_v1)")
+        models.append(xgb_v3())   # on request only, so the full report keeps its model list
         want = [m.strip() for m in args.models.split(",") if m.strip()]
         unknown = sorted(set(want) - {m.model_id for m in models})
         if unknown:

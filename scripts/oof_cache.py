@@ -1,9 +1,8 @@
-"""Reuse the ridge_v3 out-of-fold predictions between picks refreshes.
+"""Reuse the out-of-fold predictions of the picks models between picks refreshes.
 
-The picks refresh only needs the 2015-2024 walk-forward predictions of one model (``ridge_v3``) to fit the outcome
-distributions (``price_slate.py`` reads that model's rows only). Those seasons never change (2025 is the locked
-holdout and 2026 is never in them), so recomputing them twice a week is wasted work (about 3 minutes for ridge_v3
-alone, about 14 minutes for the full ``run_walkforward.py``).
+The picks refresh only needs the 2015-2024 walk-forward predictions of the two models it prices with (``ridge_v3`` for
+spreads, ``xgb_v3`` for over/unders) to fit the outcome distributions (``price_slate.py`` reads only those rows). Those seasons never change (2025 is the locked
+holdout and 2026 is never in them), so recomputing them twice a week is wasted work (a few minutes a model, about 14 minutes for the full ``run_walkforward.py``).
 
     python scripts/oof_cache.py --cache-dir /mnt/project-files/market-hawk/cache
 
@@ -74,38 +73,51 @@ def cache_key(model_id: str) -> str:
     import sklearn
 
     libs = f"pandas {pd.__version__} numpy {numpy.__version__} sklearn {sklearn.__version__}"
+    if model_id.startswith("xgb"):
+        import xgboost
+
+        libs += f" xgboost {xgboost.__version__}"
     return hashlib.sha256(f"{model_id}|{code_digest()}|{data_digest()}|{libs}".encode()).hexdigest()[:16]
+
+
+def cached_file(model_id: str, cache_dir: Path, rebuild: bool = False) -> Path:
+    """The model's cache file for the current key, built first when missing."""
+    key = cache_key(model_id)
+    cache = cache_dir / f"oof_{model_id}_{key}.parquet"
+    if cache.exists() and not rebuild:
+        print(f"cache hit: {cache.name}")
+        return cache
+    print(f"cache miss: building {model_id} walk-forward {key} (a few minutes)")
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    tmp = cache.with_suffix(".tmp.parquet")
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "run_walkforward.py"), "--models", model_id, "--oof-only",
+                    "--out", str(tmp)], check=True)
+    tmp.replace(cache)
+    for old in cache.parent.glob(f"oof_{model_id}_*.parquet"):  # keep the folder to the current key only
+        if old != cache:
+            old.unlink()
+    print(f"cache written: {cache}")
+    return cache
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--cache-dir", default="/mnt/project-files/market-hawk/cache")
-    ap.add_argument("--model", default="ridge_v3")
+    ap.add_argument("--model", default="ridge_v3,xgb_v3", help="comma-separated model ids; each has its own cache file")
     ap.add_argument("--rebuild", action="store_true", help="ignore a cached file and rebuild it")
     ap.add_argument("--key-only", action="store_true")
     a = ap.parse_args(argv)
-    key = cache_key(a.model)
+    models = [m for m in a.model.split(",") if m]
     if a.key_only:
-        print(key)
+        print("\n".join(cache_key(m) if len(models) == 1 else f"{m} {cache_key(m)}" for m in models))
         return 0
-    cache = Path(a.cache_dir) / f"oof_{a.model}_{key}.parquet"
-    if cache.exists() and not a.rebuild:
-        OUT.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(cache, OUT)
-        print(f"cache hit: {cache.name} -> {OUT}")
-        return 0
-    print(f"cache miss: building {a.model} walk-forward {key} (about 3 minutes)")
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    tmp = cache.with_suffix(".tmp.parquet")
-    subprocess.run([sys.executable, str(ROOT / "scripts" / "run_walkforward.py"), "--models", a.model, "--oof-only",
-                    "--out", str(tmp)], check=True)
-    tmp.replace(cache)
-    for old in cache.parent.glob(f"oof_{a.model}_*.parquet"):  # keep the folder to the current key only
-        if old != cache:
-            old.unlink()
+    files = [cached_file(m, Path(a.cache_dir), a.rebuild) for m in models]
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(cache, OUT)
-    print(f"cache written: {cache}")
+    if len(files) == 1:
+        shutil.copyfile(files[0], OUT)
+    else:
+        pd.concat([pd.read_parquet(f) for f in files], ignore_index=True).to_parquet(OUT, index=False)
+    print(f"{' + '.join(models)} -> {OUT}")
     return 0
 
 
