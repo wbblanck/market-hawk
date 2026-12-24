@@ -228,7 +228,7 @@ def weather_guard(edges: pd.DataFrame, fc: pd.DataFrame) -> pd.DataFrame:
 
     kept = drop_bad_weather_totals(edges, fc)
     print(f"weather guard: {int(fc['bad_weather'].sum())} bad-weather games, {int(fc['weather_unknown'].sum())} "
-          f"outdoor games without a forecast, {len(edges) - len(kept)} model total edges dropped (those games go to the weather-under tracker)")
+          f"outdoor games without a forecast, {len(edges) - len(kept)} model total edges dropped (those games get a paper under instead)")
     return kept
 
 

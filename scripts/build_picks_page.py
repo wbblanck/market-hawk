@@ -210,9 +210,13 @@ def why_html(g: dict, ex: dict, ctx=None) -> str:
     parts.append(picks_theme.driver_bars(rows_t, "fewer points", "more points") +
                  f"<p class=\"fine\">Starting point: the average game in the training data has {t['intercept']:.1f} total points.</p>")
     # Bets
-    if g["bets"]:
+    if g["bets"] or g.get("wx_under"):
         bl = "".join(f"<li><b>{html.escape(pick_text(b['market'], b['sel'], b['line'], g))} {odds(b['odds'])}</b>: the model gives it {b['p']*100:.0f}% to win. "
                      f"At that price you need {100/dec(b['odds']):.0f}% to break even, so the paper edge is {b['ev']*100:+.0f}% per unit staked.</li>" for b in g["bets"])
+        wu = g.get("wx_under")
+        if wu:
+            bl += (f"<li><b>Under {wu['line']:g} {odds(wu['odds'])}</b>: this one comes from the bad-weather rule, not the model. The forecast has 15+ mph wind, rain or snow, "
+                   f"and unders on games like this went {picks_results.WEATHER_BACKTEST} from 2018 to 2024. At this price you need {100/dec(wu['odds']):.0f}% to break even.</li>")
         parts.append(f"<h4>Why a paper bet</h4><ul>{bl}</ul>")
     big = abs(gap_s) >= 3 or abs(gap_t) >= 3
     parts.append("<p class=\"fine\">" + ("A gap this big usually means the market knows something the model does not, such as an injury that is not a quarterback, "
@@ -275,7 +279,8 @@ def heat_table(games_out: list[dict]) -> str:
         t_txt = None if gt is None else f'{"Over" if gt > 0 else "Under"} {abs(gt):.1f}'
         e_txt = None if ev is None else f"{ev*100:+.0f}%"
         body.append(f'<tr><td><a href="#g-{g["id"]}"><span class="lgp">{picks_theme.logo(g["away"], "lg lgs")}{picks_theme.logo(g["home"], "lg lgs")}</span>{g["away"]} @ {g["home"]}</a><span class="t">{ko.strftime("%a %-I:%M %p")}</span></td>'
-                    + cell(gs, rs.get(i), 1, s_txt) + cell(gt, rt.get(i), 2, t_txt) + cell(ev, re_.get(i), 3, e_txt) + "</tr>")
+                    + cell(gs, rs.get(i), 1, s_txt) + cell(gt, rt.get(i), 2, t_txt)
+                    + ('<td class="n">weather under</td>' if ev is None and g.get("wx_under") else cell(ev, re_.get(i), 3, e_txt)) + "</tr>")
     return ('<div class="heat-wrap"><table class="heat"><caption class="fine" style="text-align:left;caption-side:top;margin-bottom:4px">'
             'Slate at a glance. Darker means a bigger gap between model and market. The small number is the rank among these games, 1 is biggest. '
             'Spread shows which team the model likes more than the market does.</caption>'
@@ -283,9 +288,11 @@ def heat_table(games_out: list[dict]) -> str:
 
 
 def add_weather_unders(games_out: list[dict], forecasts: pd.DataFrame | None, now: pd.Timestamp) -> int:
-    """Research tracker (Will, 2026-11-29): a 1-unit paper under on each game the bad-weather rule flags.
+    """A 1-unit paper under on each game the bad-weather rule flags, a regular paper pick since 2026-12-24 (Will).
 
-    Kept apart from the model's bets (``wx_under``, its own record in Results). Backtest 2018-2024: 141-92-2
+    Stored as ``wx_under`` rather than in ``bets`` because it has no model probability or edge; ``picks_results.grade`` puts it in
+    the main record. It is the game's one total bet, so a model total bet on a flagged game is dropped here (price_slate already
+    does that; this covers a forecast that turned bad after pricing). Backtest 2018-2024: 141-92-2
     (docs/results/experiments/weather_under_rule.md). Not recorded inside 15 minutes of kickoff.
     """
     if forecasts is None or forecasts.empty or "bad_weather" not in forecasts:
@@ -299,6 +306,7 @@ def add_weather_unders(games_out: list[dict], forecasts: pd.DataFrame | None, no
              and c["line"] is not None and np.isclose(c["line"], g["mkt_total"])]
         if u:
             g["wx_under"] = dict(market="total", sel="under", line=g["mkt_total"], odds=u[0]["odds"], stake=1.0)
+            g["bets"] = [b for b in g["bets"] if b["market"] != "total"]
             n += 1
     return n
 
@@ -483,7 +491,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
             f'{"" if started else best_html(best, g, b)}</div>' for b in g["bets"])
         wu = g.get("wx_under")
         wxu = (f'<div class="bet"><span class="pick">Under {wu["line"]:g}</span> <span class="odds">{odds(wu["odds"])}</span>'
-               '<span class="meta">Weather under: bad-weather forecast, tracked separately from the model · 1 unit</span>'
+               '<span class="meta">Weather under: bad-weather forecast, picked by the weather rule rather than the model · 1 unit</span>'
                f'{"" if started else best_html(best, g, dict(wu, market="total", sel="under"))}</div>'
                if wu else "")
         et = g.get("early_total")
@@ -508,7 +516,9 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
             f'{html.escape(watch_list.label(w))}. Unproven pattern from the backtest, tracked separately · 1 unit</span>'
             f'{"" if started or any((b["market"], b["sel"], b["line"]) == (w["market"], w["sel"], w["line"]) for b in g["bets"]) else best_html(best, g, w)}</div>'
             for w in g.get("watch") or [])
-        if not bets and started:
+        if not bets and wu:
+            pass  # the weather under is this game's paper bet
+        elif not bets and started:
             top = sorted(g["cand"], key=lambda z: -z["ev"])[:2]
             lean = "; ".join(f'{pick_text(c["market"], c["sel"], c["line"], g)} {odds(c["odds"])} (edge {c["ev"]*100:+.0f}%)' for c in top)
             bets = f'<span class="none">Inside the 15-minute pre-kickoff window, so no paper bet can be recorded. Model leaned {html.escape(lean)}.</span>'
@@ -566,12 +576,12 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <button type="button" role="tab" data-tab="race" aria-selected="false">Model race</button></nav>
 <div class="tabpane" id="tab-picks">
 <div class="warn"><b>Treat these as a test of the plumbing, not as betting advice.</b>
-<p>In the 2015 to 2024 backtest the model is a little better than the old one but still not better than the closing line. It now sees the stadium weather forecast, which made its totals more accurate in the backtest but did not beat the line. It sees nothing from the 2025 season (held out on purpose), and the injury data is whatever nflverse had at pricing time. Total bets are skipped on outdoor games forecast for 15+ mph wind or rain.</p>
+<p>In the 2015 to 2024 backtest the model is a little better than the old one but still not better than the closing line. It now sees the stadium weather forecast, which made its totals more accurate in the backtest but did not beat the line. It sees nothing from the 2025 season (held out on purpose), and the injury data is whatever nflverse had at pricing time. On outdoor games forecast for 15+ mph wind or rain, the paper bet on the total is the under, whatever the model says.</p>
 <p>Since Nov 29 the model's numbers are blended with the market before edges are worked out (the backtest showed its raw disagreement with the line is mostly noise): about 10% model near kickoff, up to about 30-45% six days out. "Model alone" shows the unblended number.</p></div>
 <details class="how"><summary>How to read this page</summary>
 <p><b>The strip.</b> Each game has one number line for the spread and one for the total. The teal bar is where the market (DraftKings) has the line. The orange dot is where the model thinks the line should be. The shaded stretch between them is the disagreement. After a game ends, a dark diamond shows what actually happened.</p>
 <p><b>Spread side.</b> On the spread strip, right means the home team is favoured by more and left means the away team is. The thin tick in the middle is a pick'em game.</p>
-<p><b>Paper bets.</b> When the model's edge over the price is at least 2%, the page records a pretend 1-unit bet. Nothing is ever staked. "Units" is the profit or loss on those pretend bets: a win at +200 is +2.00 units, a loss is -1.00.</p>
+<p><b>Paper bets.</b> When the model's edge over the price is at least 2%, the page records a pretend 1-unit bet. Games with a bad-weather forecast also get a pretend 1-unit bet on the under; that comes from a weather rule, not the model. Nothing is ever staked. "Units" is the profit or loss on those pretend bets: a win at +200 is +2.00 units, a loss is -1.00.</p>
 <p><b>Best price.</b> Where the same side was cheapest when the page was built, across sportsbooks and exchanges, with the exchange's fee already taken off (fees checked {best_price.FEES_CHECKED}). Only the same line or a better number counts, and a better number is weighed against its price using how often games land on each margin. The pick, and the DraftKings price it is graded on, do not change.</p>
 <p><b>Status.</b> Open means a paper bet could still be recorded. Locked means kickoff is within 15 minutes or has passed. Final means the score is in and the bet is settled in Results.</p>
 <p><b>Big gap.</b> The model and market differ by 3 points or more. That usually means the market knows something the model cannot see, so treat it as a question, not an opportunity.</p>
@@ -587,7 +597,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 {scorecard}
 <ul class="notes">
 <li>Spreads come from ridge_v3 and over/unders from xgb_v3, both trained on 1999 to 2024 plus completed 2026 games. Over/unders came from ridge_v3 through the Dec 23, 2026 refresh.</li>
-<li>Paper bets allow one spread bet per game plus one total. Moneylines are shown as info only (from Nov 29; earlier moneyline bets stay on the record), because underdog moneylines took almost every side pick before.</li>
+<li>Paper bets allow one spread bet per game plus one total. In bad weather the total bet is always the under, counted in the record for games from Dec 24, 2026 on. Moneylines are shown as info only (from Nov 29; earlier moneyline bets stay on the record), because underdog moneylines took almost every side pick before.</li>
 <li>Prices move. A quote older than 3 hours is too stale to stake by the model's own rules, and no bet can be recorded within 15 minutes of kickoff, so re-run before each kickoff.</li>
 </ul></div>
 <div class="tabpane" id="tab-race" hidden>{race}</div></div><script>{JS}</script><script>{shadow_results.TAB_JS}</script></body></html>"""
@@ -647,8 +657,8 @@ def main(argv=None) -> int:
         scorecard = None
     best = load_best_prices(a.prices, Path(a.db).with_name("market_ladder.csv"), now)
     Path(a.out).write_text(build(games_out, explain, stamp, results, ctx, race, n_final, scorecard, best))
-    print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out)} paper bets, "
-          f"{n_wx} weather unders, {n_wl} watch-list notes, {n_bl} blend-tracker games, {n_tz} teaser legs")
+    print(f"wrote {a.out}: {len(games_out)} games, {sum(len(g['bets']) for g in games_out) + n_wx} paper bets "
+          f"({n_wx} of them weather unders), {n_wl} watch-list notes, {n_bl} blend-tracker games, {n_tz} teaser legs")
     return 0
 
 

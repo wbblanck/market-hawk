@@ -25,7 +25,7 @@ def test_parse_quarters_real_page():
 def test_summarize_rain_blocks():
     r = nw.summarize("2026_12_LV_CLE", FIX.read_text())
     assert r["nw_bad_weather"] and r["nw_precip_prob"] == 98 and r["nw_gust_mph"] == 21
-    assert "no model total bet" in r["nw_note"]
+    assert "paper under instead of a model total bet" in r["nw_note"]
 
 
 def _page(prob, wind):

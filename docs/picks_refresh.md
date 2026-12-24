@@ -47,7 +47,8 @@ Covers the NFL games in the next 7 days. Stop and say exactly what failed rather
    (no paper bet can be recorded within 15 minutes of kickoff; the page says so). The default takes spreads from ridge_v3 and
    over/unders from xgb_v3, both with the forecasts (`docs/results/experiments/rejudge_changes.md`). No total bets are recorded on outdoor games forecast for 15+ mph wind or 1+ mm of rain/snow
    by Open-Meteo, or for 15+ mph wind or a 50%+ average in-game chance of rain by NFLWeather; the output lists those games
-   and any "forecast unavailable" ones. Say it as "moved to the weather-under tracker", not "blocked".
+   and any "forecast unavailable" ones. Each of those games gets a 1-unit paper under in
+   step 7, a regular paper pick that counts in the record (Will, Dec 24, 2026). Call it a "weather under", never "blocked".
 6b. Model race shadow ledger (about 10 minutes, half of it training `tft_v1`): `pip install "scikit-learn<1.10" tabpfn==10.3.0` once (TabPFN 10.3.0
    cannot import on scikit-learn 1.10; the huggingface.co weights download works from the sandbox; it also brings torch,
    which `tft_v1` needs) and `pip install --no-deps --target /tmp/xgb35 xgboost==3.5.0` (a side copy used only by
@@ -74,8 +75,8 @@ Covers the NFL games in the next 7 days. Stop and say exactly what failed rather
 8. Publish `/tmp/picks.html` with the Artifact tool to the existing URL. Files under /tmp cannot be attached, so copy the
    page to `/home/user/pub/index.html` first, and read the live artifact first to get its current version.
 
-Finish with a 3-4 sentence summary: games covered, how many paper bets, the biggest model-vs-market gaps, which games the
-bad-weather rule moved to the weather-under tracker (and any stadium with no forecast), the running paper record from the
+Finish with a 3-4 sentence summary: games covered, how many paper bets (weather unders included), the biggest model-vs-market gaps, which games the
+bad-weather rule gave a weather under (and any stadium with no forecast), the running paper record from the
 Results section, whether the shadow ledger saved (and the Model race tab's running tabpfn_v2_wk and blend_rx3 records),
 whether the out-of-fold cache hit, and the page link.
 
