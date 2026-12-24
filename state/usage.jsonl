@@ -105,3 +105,4 @@
 {"at": "2026-12-23T11:19:40.505427Z", "cost_estimate": 3, "last": "2", "mode": "page", "provider": "parlay_api", "reason": "ok", "remaining": "639", "status": "called", "used": "361"}
 {"at": "2026-12-23T11:21:21.466644Z", "cost_estimate": 3, "last": "2", "mode": "page", "provider": "parlay_api", "reason": "ok", "remaining": "637", "status": "called", "used": "363"}
 {"at": "2026-12-23T14:58:07.260867Z", "cost_estimate": 3, "last": "2", "mode": "page", "provider": "parlay_api", "reason": "ok", "remaining": "635", "status": "called", "used": "365"}
+{"at": "2026-12-24T20:38:18.463442Z", "cost_estimate": 3, "last": "3", "mode": "early", "provider": "parlay_api", "reason": "ok", "remaining": "603", "status": "called", "used": "397"}
