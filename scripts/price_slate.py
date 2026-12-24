@@ -28,9 +28,10 @@ because the model's raw disagreement with the line is mostly noise (docs/results
 anchor_totals_findings.md). ``--anchor off`` prices the raw model. Raw and anchored numbers are written to
 ``model_predictions.csv`` next to the db (the picks page reads it for the early-totals test).
 
-``--model default`` takes ``pred_margin`` from ``ridge_v3`` and ``pred_total`` from ``xgb_v3``
-(docs/results/experiments/rejudge_changes.md: on over/unders where the two disagree, xgb_v3 has the better record in
-2015-2020, 2021-2024 and 2026). ``--model ridge_v3`` prices both from ridge_v3, as before. ridge_v3 is ridge_v2 plus
+``--model default`` takes ``pred_margin`` from ``ridge_v3`` and ``pred_total`` from ``xgb_tabpfn``, the plain average of the
+``xgb_v3`` and ``tabpfn_v2`` totals (Will, 2026-12-24; docs/results/experiments/rejudge_changes.md). When TabPFN cannot
+run, every total in the run comes from ``xgb_v3`` alone and the output says so. ``--model ridge_v3`` prices both from
+ridge_v3, as before. ridge_v3 is ridge_v2 plus
 game weather (default since 2026-11-29: with day-ahead forecasts it cut totals error by 0.08 points over ridge_v2 in
 2019-2024, docs/results/experiments/weather_forecast_backtest.md); ridge_v2 = ridge_v1 plus nflverse EPA and
 pre-game QB status, docs/results/experiments/recommendations_backtest.md). Both models take the stadium
@@ -78,11 +79,13 @@ STEP3_OOF = ROOT / "data" / "processed" / "step3_oof_predictions.parquet"
 STACK_OOF = ROOT / "data" / "processed" / "step4_stack_predictions.parquet"
 DEFAULT_MODEL = "ridge_v3"
 #: with ``--model default`` over/unders come from this model, spreads and moneylines from DEFAULT_MODEL
-DEFAULT_TOTAL_MODEL = "xgb_v3"
+DEFAULT_TOTAL_MODEL = "xgb_tabpfn"
+#: the two halves of DEFAULT_TOTAL_MODEL; the first one prices alone when TabPFN cannot run
+TOTAL_PARTS = ("xgb_v3", "tabpfn_v2")
 #: models that read the nflverse play-by-play / injury panels
 EXTERNAL_MODELS = {"ridge_v2", "ridge_v3", "xgb_v2", "xgb_v3", "stack_v2"}
 #: models that take stadium forecasts for the games they price
-WEATHER_MODELS = {"ridge_v3", "xgb_v3"}
+WEATHER_MODELS = {"ridge_v3", "xgb_v3", "tabpfn_v2"}
 
 
 def _utc(ts) -> pd.Timestamp:
@@ -109,6 +112,9 @@ def make_model(model_id: str):
     if model_id == "xgb_v3":
         from nfl_market.models.xgb_model import xgb_v3
         return xgb_v3()
+    if model_id == "tabpfn_v2":  # one fit on 2017-2024, the version in the backtests
+        from nfl_market.models.tabpfn_model import TabPFNModel
+        return TabPFNModel("tabpfn_v2", train_seasons=(2017, 2024))
     if model_id == "stack_v2":
         try:
             from nfl_market.models.stacking import StackModel
@@ -145,15 +151,28 @@ def build_predictions(games, model: str, as_of, upcoming, forecasts=None) -> tup
     """One prediction row per game. Returns (preds, margin_model_id, total_model_id)."""
     if model == "default":
         p = forward_predictions(games, DEFAULT_MODEL, as_of, upcoming, forecasts)
-        t = forward_predictions(games, DEFAULT_TOTAL_MODEL, as_of, upcoming, forecasts).set_index("game_id")
+        xgb, tab = TOTAL_PARTS
+        t = forward_predictions(games, xgb, as_of, upcoming, forecasts).set_index("game_id")
         p["raw_total_ridge_v3"] = p["pred_total"]
         for c in ("pred_total", "pred_total_sd"):
             if c in p and c in t:
                 p[c] = p["game_id"].map(t[c])
         if p["pred_total"].isna().any():
-            raise ValueError(f"{DEFAULT_TOTAL_MODEL} gave no total for {p.loc[p['pred_total'].isna(), 'game_id'].tolist()}")
-        p["total_model_id"] = DEFAULT_TOTAL_MODEL
-        return p, DEFAULT_MODEL, DEFAULT_TOTAL_MODEL
+            raise ValueError(f"{xgb} gave no total for {p.loc[p['pred_total'].isna(), 'game_id'].tolist()}")
+        p["raw_total_xgb_v3"] = p["pred_total"]
+        total_id = xgb
+        try:
+            s = p["game_id"].map(forward_predictions(games, tab, as_of, upcoming, forecasts).set_index("game_id")["pred_total"])
+            if s.isna().any():
+                raise ValueError(f"no total for {p.loc[s.isna(), 'game_id'].tolist()}")
+            p["raw_total_tabpfn_v2"] = s
+            p["pred_total"] = (p["raw_total_xgb_v3"] + s) / 2.0
+            total_id = DEFAULT_TOTAL_MODEL
+            print(f"over/unders: average of {xgb} and {tab} for {len(p)} games")
+        except Exception as exc:  # noqa: BLE001  one missing half must not stop the picks; all games switch together
+            print(f"WARNING: TabPFN could not run ({exc!r}); all over/unders come from {xgb} alone. Say so in the summary.")
+        p["total_model_id"] = total_id
+        return p, DEFAULT_MODEL, total_id
     p = forward_predictions(games, model, as_of, upcoming, forecasts)
     p["total_model_id"] = model
     return p, model, model
@@ -163,11 +182,10 @@ def add_blend_totals(preds: pd.DataFrame, games, as_of, upcoming, forecasts) -> 
     """Tracker only (Will, 2026-12-10): raw xgb_v3 total and the equal-weight ridge_v3 + xgb_v3 blend total.
 
     Never used for pricing or bets. Fit failures are reported and leave the columns out, so the main run still works.
-    With the default model both totals are already there (``raw_total_ridge_v3`` and the xgb_v3 ``pred_total``).
+    With the default model both totals are already there (``raw_total_ridge_v3`` and ``raw_total_xgb_v3``).
     """
     if "raw_total_ridge_v3" in preds:
         out = preds.copy()
-        out["raw_total_xgb_v3"] = out["pred_total"]
         out["raw_total_blend"] = (out["raw_total_ridge_v3"] + out["raw_total_xgb_v3"]) / 2.0
         return out
     try:
@@ -302,7 +320,10 @@ def main(argv=None) -> int:
     oof_path = Path(args.oof) if args.oof else (STACK_OOF if args.model == "stack_v2" and STACK_OOF.exists()
                                                 else STEP3_OOF)
     oof = oof_with_outcomes(oof_path, games)
-    margin_fd, total_fd = fit_default_distributions(oof, as_of, margin_model_id=m_id, total_model_id=t_id)
+    # The average's own 2015-2024 errors have the same spread as xgb_v3's (t scale 12.88 for both), so it uses that fit and
+    # the refresh does not need a TabPFN walk-forward.
+    margin_fd, total_fd = fit_default_distributions(oof, as_of, margin_model_id=m_id,
+                                                    total_model_id=TOTAL_PARTS[0] if t_id == DEFAULT_TOTAL_MODEL else t_id)
 
     store_quotes = MarketStore(args.db).quotes()
     if args.anchor == "market":
@@ -316,7 +337,7 @@ def main(argv=None) -> int:
     if args.db != ":memory:":
         keep = [c for c in ("game_id", "kickoff_utc", "pred_margin", "pred_total", "raw_pred_margin", "raw_pred_total",
                             "mkt_margin", "mkt_total", "w_margin", "w_total", "raw_total_ridge_v3", "raw_total_xgb_v3",
-                            "raw_total_blend")
+                            "raw_total_blend", "raw_total_tabpfn_v2")
                 if c in preds]
         out = preds[keep].copy()
         out["prediction_time_utc"] = as_of

@@ -365,7 +365,7 @@ def model_scorecard_html(csv_text: str, last_week: int = 13) -> str:
     d = pd.read_csv(io.StringIO(csv_text))
     if d.empty:
         return ""
-    ME, ME_TOTAL = "ridge_v3", "xgb_v3"
+    ME, ME_TOTAL = "ridge_v3", "c2"  # c2 = xgb_v3 + tabpfn_v2 average
     
     def miss_block(period: str, col: str, title: str) -> str:
         x = d[d.period == period].dropna(subset=[col])
@@ -410,7 +410,7 @@ def model_scorecard_html(csv_text: str, last_week: int = 13) -> str:
     n26 = int(d[(d.period == "y2026") & (d.model == ME)].n.iloc[0])
     intro = (f'<p class="fine">Every model we have tested, scored on the same games: 2021 to 2024 ({n24:,} games) and 2026 weeks 1 to {last_week} ({n26} finished games). '
              'Each model is refit week by week using only earlier games; 2025 is held out and never used. The teal line in the first two charts is the nflverse betting line scored the same way; '
-             f'in the win-rate charts it is the 52.4% break-even rate, and the shaded stretch is where a coin flip would land. {ME}, behind the spread picks, and {ME_TOTAL}, behind the over/under picks, are highlighted. '
+             f'in the win-rate charts it is the 52.4% break-even rate, and the shaded stretch is where a coin flip would land. {ME}, behind the spread picks, and {ME_TOTAL} (the average of xgb_v3 and TabPFN), behind the over/under picks, are highlighted. '
              'The record counts 1 unit on each model\'s side of the nflverse closing line at its price, on every game. That line has no known capture time, so treat it as close-like.'
              + ('' if last_week <= 13 else f' Weeks 1 to 13 are a backtest of finished games. Week 14 on is scored from the numbers each model saved before kickoff, against the same nflverse line, and a week is added once every game in it is final (through week {last_week} now).')
              + (' tft_v1 (a small Temporal Fusion Transformer) and xgb_v3_huber_35 (xgb_v3_huber on the newer xgboost 3.5) joined the list on Dec 22, 2026, so their numbers through week 15 are a backtest, not saved before kickoff.'

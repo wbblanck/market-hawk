@@ -12,11 +12,11 @@ repo from a refresh or results run. Run from a clone of `main`.
 
 Covers the NFL games in the next 7 days. Stop and say exactly what failed rather than publishing a stale or partial page.
 
-1. `pip install -e ".[dev,models]"`. Download nflverse games:
+1. `pip install -e ".[dev,models,tabpfn]"` (TabPFN is half of the over/under picks; it brings torch and downloads its weights from huggingface.co on first use). Download nflverse games:
    `python -c "import sys; sys.path.insert(0,'src'); from nfl_market.data.games import download_games; download_games(refresh=True)"`.
    Then `python -m nfl_market.data.nflverse_ext` (EPA, injury and game-weather panels; the models will not run without them).
 2. Out-of-fold predictions for the price distributions: `python scripts/oof_cache.py`. It reuses the saved ridge_v3
-   (spreads) and xgb_v3 (over/unders) walk-forwards from `/mnt/project-files/market-hawk/cache/` when nothing it depends on has changed (a few seconds),
+   (spreads) and xgb_v3 (over/unders; the XGBoost + TabPFN average uses the same error spread) walk-forwards from `/mnt/project-files/market-hawk/cache/` when nothing it depends on has changed (a few seconds),
    otherwise it rebuilds the one that changed (a few minutes each) and saves it. It prints `cache hit` or `cache miss` per
    model; say which in the summary. It leaves `data/processed/step3_oof_predictions.parquet` ready for step 6. The full all-model report
    (`python scripts/run_walkforward.py --bootstrap 50`, about 14 minutes, writes `docs/results/step3_walkforward.md`) is
@@ -45,13 +45,14 @@ Covers the NFL games in the next 7 days. Stop and say exactly what failed rather
      page. Pages for games more than a few days out may not have quarter forecasts yet; that is fine.
 6. `python scripts/price_slate.py --days 7 --db /tmp/picks.duckdb --record-bets --weather-dir /tmp/weather --nflweather-dir /tmp/nflweather`
    (no paper bet can be recorded within 15 minutes of kickoff; the page says so). The default takes spreads from ridge_v3 and
-   over/unders from xgb_v3, both with the forecasts (`docs/results/experiments/rejudge_changes.md`). No total bets are recorded on outdoor games forecast for 15+ mph wind or 1+ mm of rain/snow
+   over/unders from the average of xgb_v3 and TabPFN, all with the forecasts (`docs/results/experiments/rejudge_changes.md`). It must print
+   `over/unders: average of xgb_v3 and tabpfn_v2`. If it prints `WARNING: TabPFN could not run`, fix the cause, delete `/tmp/picks.duckdb`, and
+   repeat steps 4 and 6 once; if it still cannot run, carry on: all over/unders then come from xgb_v3 alone, the page says so, and so must the summary. No total bets are recorded on outdoor games forecast for 15+ mph wind or 1+ mm of rain/snow
    by Open-Meteo, or for 15+ mph wind or a 50%+ average in-game chance of rain by NFLWeather; the output lists those games
    and any "forecast unavailable" ones. Each of those games gets a 1-unit paper under in
    step 7, a regular paper pick that counts in the record (Will, Dec 24, 2026). Call it a "weather under", never "blocked".
-6b. Model race shadow ledger (about 10 minutes, half of it training `tft_v1`): `pip install "scikit-learn<1.10" tabpfn==10.3.0` once (TabPFN 10.3.0
-   cannot import on scikit-learn 1.10; the huggingface.co weights download works from the sandbox; it also brings torch,
-   which `tft_v1` needs) and `pip install --no-deps --target /tmp/xgb35 xgboost==3.5.0` (a side copy used only by
+6b. Model race shadow ledger (about 10 minutes, half of it training `tft_v1`): TabPFN and torch (which `tft_v1` needs) come
+   from step 1. Run `pip install --no-deps --target /tmp/xgb35 xgboost==3.5.0` (a side copy used only by
    `xgb_v3_huber_35`; the main install must stay below 3.5, because 3.5.0 changes what `xgb_v3_huber` predicts), then
    `python scripts/shadow_track.py --days 7 --weather-dir /tmp/weather --nflweather-dir /tmp/nflweather --out-dir /mnt/project-files/market-hawk/picks/shadow --no-refresh`
    (`--no-refresh` only because step 1 already refreshed the panels). It saves every tracked model's raw margin and total

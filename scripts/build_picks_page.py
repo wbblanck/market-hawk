@@ -4,8 +4,8 @@
     python scripts/build_picks_page.py --db /tmp/picks.duckdb --out picks.html [--json picks.json]
 
 Run after ``load_espn_odds.py`` and ``price_slate.py --record-bets`` on the same ``--db``. For every game the
-dropdown refits the models that priced it (as of now, same rule as ``price_slate``: ridge_v3 for the spread, xgb_v3 for
-the over/under), splits the margin and total prediction into drivers (``nfl_market.models.explain``; contributions add up to the prediction) and compares model with
+dropdown refits the models that priced it (as of now, same rule as ``price_slate``: ridge_v3 for the spread, the average of
+xgb_v3 and TabPFN for the over/under), splits the margin and total prediction into drivers (``nfl_market.models.explain``; contributions add up to the prediction) and compares model with
 market. Paper only; the page says so and says what the model cannot see. Stadium forecasts come from the
 ``weather_forecasts.csv`` that ``price_slate.py`` writes next to the db.
 """
@@ -129,15 +129,19 @@ def explain_all(games_out: list[dict], as_of: pd.Timestamp, forecasts: pd.DataFr
     test["label_available_at_utc"] = pd.NaT
     test = test.reset_index(drop=True)
     train = sched[sched["label_available_at_utc"].notna() & (sched["label_available_at_utc"] < as_of)]
+    # TabPFN gives no reasons, so the average is explained by xgb_v3's drivers plus one line for where TabPFN moved it
+    total_of = {g["id"]: g.get("total_model") or ps.DEFAULT_MODEL for g in games_out}
+    averaged = {k for k, mid in total_of.items() if mid == ps.DEFAULT_TOTAL_MODEL}
+    total_of.update({k: ps.TOTAL_PARTS[0] for k in averaged})
+    tab = {g["id"]: g.get("raw_tabpfn_total") for g in games_out}
     fitted = {}
-    for mid in {ps.DEFAULT_MODEL, *(g.get("total_model") or ps.DEFAULT_MODEL for g in games_out)}:
+    for mid in {ps.DEFAULT_MODEL, *total_of.values()}:
         model = ps.make_model(mid)
         if forecasts is not None and hasattr(model, "set_forecasts"):
             model.set_forecasts(forecasts)
         fitted[mid] = model.fit(train.reset_index(drop=True))
     model = fitted[ps.DEFAULT_MODEL]
     drivers = {mid: contributions(m, test) for mid, m in fitted.items()}
-    total_of = {g["id"]: g.get("total_model") or ps.DEFAULT_MODEL for g in games_out}
     R = raw_facts(model, test)
     res = {}
     for i, gid in enumerate(test.game_id):
@@ -145,7 +149,16 @@ def explain_all(games_out: list[dict], as_of: pd.Timestamp, forecasts: pd.DataFr
             margin=drivers[ps.DEFAULT_MODEL]["margin"].iloc[i].to_dict(), total=drivers[total_of[gid]]["total"].iloc[i].to_dict(),
             facts={k: (None if pd.isna(v) else float(v)) for k, v in R.iloc[i].items()},
             sd_margin=float(model.inner_["margin"][1]), sd_total=float(fitted[total_of[gid]].inner_["total"][1]))
+        if gid in averaged and tab[gid] is not None:
+            t, f = res[gid]["total"], res[gid]["facts"]
+            f["xgb_total"], f["tabpfn_total"] = t["prediction"], tab[gid]
+            t[TABPFN_DRIVER] = (tab[gid] - t["prediction"]) / 2.0
+            t["prediction"] += t[TABPFN_DRIVER]
     return res
+
+
+#: driver name for the second half of the over/under average
+TABPFN_DRIVER = "Second model (TabPFN)"
 
 
 def _fact_line(group: str, g: dict, f: dict) -> str:
@@ -155,6 +168,9 @@ def _fact_line(group: str, g: dict, f: dict) -> str:
         if group.startswith("Play-by-play"):
             return (f"Offence EPA per play over the last 8 games: {h} {v('home_off_epa_l8'):+.2f}, {a} {v('away_off_epa_l8'):+.2f}. "
                     f"Defence (lower is better): {h} {v('home_def_epa_l8'):+.2f}, {a} {v('away_def_epa_l8'):+.2f}.")
+        if group == TABPFN_DRIVER:
+            return (f"XGBoost says {v('xgb_total'):.1f} total points and TabPFN says {v('tabpfn_total'):.1f}. The model's number is their average. "
+                    "TabPFN does not give reasons, so the other bars are XGBoost's.")
         if group.startswith("Quarterback"):
             out = [t for t, k in ((h, "home_qb_out"), (a, "away_qb_out")) if v(k) == 1.0]
             status = (f"{' and '.join(out)}'s expected starter is listed Out or Doubtful." if out
@@ -206,7 +222,7 @@ def why_html(g: dict, ex: dict, ctx=None) -> str:
     parts.append(f"<h4>How many points</h4><p>The model expects {pt:.1f} total points; the market has {g['mkt_total']:g}. "
                  + (f"The model is {pts(gap_t)} points {'higher' if gap_t > 0 else 'lower'}." if abs(gap_t) >= 0.5 else "They are within half a point.") + "</p>")
     top3 = {n for n, _ in top_drivers(pd.Series(t), 3)}
-    rows_t = sorted(((n, v, _fact_line(n, g, f) if n in top3 else "") for n, v in t.items() if n not in ("intercept", "prediction")), key=lambda r: -abs(r[1]))
+    rows_t = sorted(((n, v, _fact_line(n, g, f) if n in top3 or n == TABPFN_DRIVER else "") for n, v in t.items() if n not in ("intercept", "prediction")), key=lambda r: -abs(r[1]))
     parts.append(picks_theme.driver_bars(rows_t, "fewer points", "more points") +
                  f"<p class=\"fine\">Starting point: the average game in the training data has {t['intercept']:.1f} total points.</p>")
     # Bets
@@ -248,6 +264,16 @@ function tick(){
 if(cd&&who){tick();setInterval(tick,30000);}
 })();
 """
+
+
+def total_source(games_out: list[dict]) -> str:
+    """Which model the over/unders on this page came from, in words."""
+    ids = {g.get("total_model") for g in games_out} - {None}
+    if ids == {"xgb_v3"}:
+        return "xgb_v3 alone, because TabPFN could not run on this refresh"
+    if ids == {"ridge_v3"}:
+        return "ridge_v3"
+    return "the average of xgb_v3 and TabPFN"
 
 
 def heat_table(games_out: list[dict]) -> str:
@@ -326,7 +352,7 @@ def add_model_numbers(games_out: list[dict], mp: pd.DataFrame | None) -> None:
         for k, c in (("raw_total", "raw_pred_total"), ("raw_home_margin", "raw_pred_margin"),
                      ("w_total", "w_total"), ("w_margin", "w_margin"),
                      ("raw_blend_total", "raw_total_blend"), ("raw_xgb_total", "raw_total_xgb_v3"),
-                     ("raw_ridge_total", "raw_total_ridge_v3")):
+                     ("raw_ridge_total", "raw_total_ridge_v3"), ("raw_tabpfn_total", "raw_total_tabpfn_v2")):
             if c in r and pd.notna(r[c]):
                 g[k] = float(r[c])
 
@@ -560,6 +586,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
     chips = '<button class="chip" type="button" data-day="all" aria-pressed="true">All games</button>' + "".join(
         f'<button class="chip" type="button" data-day="{d}" aria-pressed="false">{d}</button>' for d in days)
     heat = heat_table(games_out)
+    total_txt = total_source(games_out)
     nxt = next((g for g in games_out if pd.Timestamp(g["kick"]) > now), None)
     nxt_txt = f'{nxt["away"]} at {nxt["home"]}' if nxt else "No upcoming games on this page"
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -570,7 +597,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <style>{PAGE_CSS}{shadow_results.RACE_CSS}</style></head><body>{picks_theme.logo_defs()}<div class="wrap">
 <header><p class="kicker">NFL paper picks</p><h1>Market Hawk</h1>
 <p class="sub">Where the model and the market disagree, game by game. Each strip below is one number line: the market is the teal bar, the model is the orange dot, and after the game the result lands as a dark diamond.</p>
-<p class="stamp">{html.escape(stamp)} Spreads from ridge_v3, over/unders from xgb_v3 (both with stadium weather forecasts), against DraftKings prices via ESPN. Paper bets are quarter-Kelly, capped at 1 unit on a 100-unit bankroll.</p>
+<p class="stamp">{html.escape(stamp)} Spreads from ridge_v3, over/unders from {total_txt} (with stadium weather forecasts), against DraftKings prices via ESPN. Paper bets are quarter-Kelly, capped at 1 unit on a 100-unit bankroll.</p>
 {picks_results.fresh_html(now, now, n_final)}</header>
 <nav class="tabs" role="tablist" aria-label="Page sections"><button type="button" role="tab" data-tab="picks" aria-selected="true">Picks</button>\
 <button type="button" role="tab" data-tab="race" aria-selected="false">Model race</button></nav>
@@ -596,7 +623,7 @@ def build(games_out: list[dict], explain: dict[str, dict], stamp: str, results: 
 <div class="board">{''.join(cards)}</div></section>
 {scorecard}
 <ul class="notes">
-<li>Spreads come from ridge_v3 and over/unders from xgb_v3, both trained on 1999 to 2024 plus completed 2026 games. Over/unders came from ridge_v3 through the Dec 23, 2026 refresh.</li>
+<li>Spreads come from ridge_v3 and over/unders from {total_txt}. ridge_v3 and xgb_v3 train on 1999 to 2024 plus completed 2026 games, TabPFN on 2017 to 2024. Over/unders came from ridge_v3 through the Dec 23, 2026 refresh.</li>
 <li>Paper bets allow one spread bet per game plus one total. In bad weather the total bet is always the under, counted in the record for games from Dec 24, 2026 on. Moneylines are shown as info only (from Nov 29; earlier moneyline bets stay on the record), because underdog moneylines took almost every side pick before.</li>
 <li>Prices move. A quote older than 3 hours is too stale to stake by the model's own rules, and no bet can be recorded within 15 minutes of kickoff, so re-run before each kickoff.</li>
 </ul></div>

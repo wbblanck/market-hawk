@@ -46,7 +46,7 @@ All step-4 frames follow one contract, [`src/nfl_market/markets/interface.py`](s
 
 ```bash
 python -m nfl_market.data.nflverse_ext --last-season 2026  # nflverse play-by-play + injury panels (2025 skipped)
-python scripts/price_slate.py --as-of 2026-11-22T12:00Z      # fair spread/total/moneyline prices (ridge_v3 spreads, xgb_v3 totals) -> fair_prices
+python scripts/price_slate.py --as-of 2026-11-22T12:00Z      # fair spread/total/moneyline prices (ridge_v3 spreads, xgb_v3 + TabPFN average totals) -> fair_prices
 python scripts/run_stacking.py                               # stack_v2 walk-forward -> docs/results/step4_stacking.md
 python scripts/run_market_backtest.py --model elo_v1         # benchmark vs nflverse lines (NOT CLV) -> docs/results/step4_markets.md
 ```

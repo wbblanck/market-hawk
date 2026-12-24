@@ -13,8 +13,8 @@ friendlier starting guess (true differences of about 1 or 3 points of win rate o
 
 | change | verdict | chance it helps | expected size |
 |---|---|---|---|
-| **Over/unders from XGBoost (xgb_v3) instead of ridge_v3** | adopt (proposed) | about 80-90% | about +1 point of win rate at most; still below 52.4% |
-| Weather unders counted as normal paper picks | reasonable next step | see below | |
+| **Over/unders from XGBoost (xgb_v3), averaged with TabPFN, instead of ridge_v3** | adopted Dec 24, 2026 | about 80-90% | about +1 point of win rate at most; still below 52.4% |
+| Weather unders counted as normal paper picks | adopted Dec 24, 2026 | see below | |
 | Ratings built from past closing lines in ridge_v3, spreads (quarterback version, team version) | leans yes, tiny | about 60-70% | about +0.4 points |
 | Everything else on spreads | leave as is | mostly under 50%, best about 60% | about zero or negative |
 
@@ -53,7 +53,10 @@ friendlier starting guess (true differences of about 1 or 3 points of win rate o
 | with TabPFN added | 148-142 | 103-80 | 26-16 | 1507-1431 |
 
 - Without the bad-weather games (which go to the weather-under tracker) it is still ahead: 160-144, 91-68, 17-13.
-- Adding TabPFN gives the same record with more moving parts, so XGBoost alone is the proposal.
+- Adding TabPFN gives the same long-run record (1507-1431 against 1510-1428), a smaller average miss, and a better 2020-2024 plus 2026 record (829-784 against 821-792).
+  Will chose the average on Dec 24, 2026. If TabPFN cannot run on a refresh, XGBoost prices the over/unders alone.
+- The 2026 gain depends on the run. In this study the average went 113-110 and XGBoost 106-117. On the picks page's table, whose weeks 14-15 were saved before kickoff,
+  it is 109-115 against 105-119. The two disagree on 11 of 223 games, most of them within a point of the line.
 - Its close relatives gain less (shallow 53.6%, huber 51.8%, deep 50.6% of switched games), so expect a smaller edge than 53.8%.
 - 2026 is close to even across the refits and over/unders have been bad for most models this season (XGBoost 106-117, ridge_v3 103-120; TabPFN 118-105 is the exception).
 - TFT with quarterback ratings has the highest switched-game record in 2021-24 but went 18-25 in 2026 and has no 2015-20 run, so it was passed over.
@@ -84,7 +87,7 @@ friendlier starting guess (true differences of about 1 or 3 points of win rate o
 ## Not model changes
 
 - **Weather unders** (15+ mph wind or rain/snow in the day-ahead forecast, bet the under): 141-92-2 in 2018-24 and 20-11 in 2026 weeks 1-15. The 2026 games were not used to find the rule, though part of them were already
-  being tracked. This is the strongest record of anything re-judged. It is on the page as a separate tracker, not in the main record.
+  being tracked. This is the strongest record of anything re-judged. It counts in the main paper record for games from Dec 24, 2026 on (Will). The 12 live ones before that went 5-7.
 - ridge_v3 spreads off a bye: 118-83, 68-55, 16-14. Already on the watch list; it does not change a pick.
 - Situations: the 30 best from 2015-20 fell to about 52.5%, then 47-48% in 2026. Leave out.
 - Pace, coverage/run matchups, non-quarterback injuries, last-4-games form, learned blend weights: earlier tests showed no gain or a loss, and their game-by-game picks were not saved, so they were judged on those reports and not re-run.
