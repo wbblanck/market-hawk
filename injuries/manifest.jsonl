@@ -18,3 +18,4 @@
 {"captured_at_utc": "2026-12-20T19:20:26.615979+00:00", "season": 2026, "sha256": "2c03f725200beda6ea439092216f24c39194f9f6b77c9658d769e9db5c2e56f9", "rows": 4865, "file": "2026/injuries_2026_20261220T192026Z.parquet"}
 {"captured_at_utc": "2026-12-24T03:21:30.518932+00:00", "season": 2026, "sha256": "ce86b9c5c2bc1bb4416018811a9457b5e89e637c8e961eb43cd1cfe89fa273da", "rows": 4991, "file": "2026/injuries_2026_20261224T032130Z.parquet"}
 {"captured_at_utc": "2026-12-24T23:28:06.926627+00:00", "season": 2026, "sha256": "335d963e9be56427f648b2aa9919bb61dc2709bc10a3b417332499ee012e0d5a", "rows": 5171, "file": "2026/injuries_2026_20261224T232806Z.parquet"}
+{"captured_at_utc": "2026-12-26T03:05:25.602724+00:00", "season": 2026, "sha256": "e674c74b2a5b188b74dbb77e20d016efc89f11dbeb7be983530cf6e60a821f45", "rows": 5204, "file": "2026/injuries_2026_20261226T030525Z.parquet"}
