@@ -25,6 +25,7 @@ import open_lines_test as ol
 from nfl_market.data.games import load_games, load_nflverse_lines
 from nfl_market.holdout import is_holdout
 from nfl_market.markets.ticks import close_at, main_line_at, open_time, orient
+from open_timing_2026 import tuesday_noon
 
 TARGET = {"spread": "pred_margin", "total": "pred_total"}
 
@@ -39,7 +40,7 @@ def wed_noon_between(start, end) -> bool:
     return bool(w <= end)
 
 
-def lines(raw: pd.DataFrame, games: pd.DataFrame, flag: bool) -> pd.DataFrame:
+def lines(raw: pd.DataFrame, games: pd.DataFrame, flag: bool, at: str = "open") -> pd.DataFrame:
     rows = []
     g = games.set_index("game_id")
     for gid, r in raw.groupby("game_id"):
@@ -52,7 +53,10 @@ def lines(raw: pd.DataFrame, games: pd.DataFrame, flag: bool) -> pd.DataFrame:
                "kickoff": ko}
         for mk in ("spread", "total"):
             op = open_time(t, mk)
-            ob = main_line_at(t, mk, op) if op is not None else None
+            if at == "tuesday":     # the main line live at Tuesday 12:00 ET, reported under the "open" columns
+                ob = main_line_at(t, mk, tuesday_noon(ko))
+            else:
+                ob = main_line_at(t, mk, op) if op is not None else None
             cb = close_at(t, mk, ko).board
             rec[f"{mk}_open"] = (-ob.line if mk == "spread" else ob.line) if ob else np.nan     # spread as expected home margin
             rec[f"{mk}_close"] = (-cb.line if mk == "spread" else cb.line) if cb else np.nan
@@ -76,6 +80,7 @@ def main() -> int:
     ap.add_argument("--preds", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--name", default="open_grade_2026")
+    ap.add_argument("--at", choices=("open", "tuesday"), default="open")
     a = ap.parse_args()
     raw = ol.load_ticks(a.ticks)
     raw = raw[~is_holdout(raw["game_id"])]
@@ -85,7 +90,7 @@ def main() -> int:
     print("orientation", info)
     if not info["passes"]:
         return 3
-    d = lines(raw, games, flag)
+    d = lines(raw, games, flag, a.at)
     d = d[d.game_type.eq("REG")]
     p = pd.read_csv(a.preds)
     p["made_utc"] = pd.to_datetime(p["made_utc"], utc=True)

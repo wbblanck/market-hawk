@@ -6,6 +6,9 @@ The 2026 injury rows carry no ``date_modified``, which ``features.external`` tre
 dated in the far future, so no model sees a 2026 injury report six days out (historical rows keep their own timestamps).
 2025 is never read. Models refit weekly, as in the walk-forward runner.
 
+``--tuesday`` moves T to 12:00 ET on the Tuesday of game week and counts results 8 hours after kickoff instead of the
+next Wednesday noon, so last week's games are in (what a bettor has on Tuesday; weather is still left out).
+
     TABPFN_ALLOW_CPU_LARGE_DATASET=true python scripts/experiments/open_capable_2026_preds.py --out <csv>
 """
 from __future__ import annotations
@@ -34,6 +37,7 @@ from nfl_market.models.ridge_model import RidgeModel, ridge_v2
 from nfl_market.models.runner import _blank_outcomes
 from nfl_market.models.tabpfn_model import TabPFNModel
 from nfl_market.models.xgb_model import XGBModel, xgb_v2
+from open_timing_2026 import tuesday_noon
 
 LEAD = pd.Timedelta(days=6)
 
@@ -64,12 +68,17 @@ def xgb_nowx(name: str, params: dict) -> XGBModel:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
+    ap.add_argument("--tuesday", action="store_true")
     a = ap.parse_args()
     hide_untimed_injuries()
     g = load_games()
     g = g[(g.season < 2026) | g.home_score.notna()].reset_index(drop=True)
     assert not is_holdout(g["game_id"]).any()
-    g["prediction_time_utc"] = g["kickoff_utc"] - LEAD
+    if a.tuesday:
+        g["label_available_at_utc"] = (g["kickoff_utc"] + pd.Timedelta(hours=8)).where(g["home_score"].notna())
+        g["prediction_time_utc"] = g["kickoff_utc"].map(tuesday_noon)
+    else:
+        g["prediction_time_utc"] = g["kickoff_utc"] - LEAD
     by_id = g.set_index("game_id", drop=False)
     models = [ConstantModel(), EloModel(), KalmanMarginModel(), BayesianStrengthModel(), RidgeModel(), XGBModel(),
               ridge_v2(), xgb_v2(),
@@ -91,10 +100,10 @@ def main() -> None:
         for name, p in preds:
             out.append(p[["game_id", "pred_margin", "pred_total"]].assign(model_id=name))
         print(f"week {o.week}: train {len(train)} test {len(test)} {time.time() - t0:.0f}s", flush=True)
-        save(pd.concat(out, ignore_index=True), g, a.out)
+        save(pd.concat(out, ignore_index=True), g, a.out, "Tuesday noon" if a.tuesday else "six days out")
 
 
-def save(p: pd.DataFrame, games: pd.DataFrame, out: str) -> None:
+def save(p: pd.DataFrame, games: pd.DataFrame, out: str, src: str = "six days out") -> None:
     base = {m: x.set_index("game_id")[["pred_margin", "pred_total"]] for m, x in p.groupby("model_id")}
     # weatherless member names: ridge_v3 -> ridge_v2, xgb_v3 -> xgb_v2
     same = {"ridge_v3": "ridge_v2", "xgb_v3": "xgb_v2"}
@@ -104,9 +113,9 @@ def save(p: pd.DataFrame, games: pd.DataFrame, out: str) -> None:
         parts = [same.get(k, k) for k in parts]
         m = sum(base[k] for k in parts) / len(parts)
         p = pd.concat([p, m.reset_index().assign(model_id=name)], ignore_index=True)
-    ko = games.set_index("game_id")["kickoff_utc"]
-    p["made_utc"] = (p.game_id.map(ko) - LEAD).dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-    p["src"] = "six days out"
+    t = games.set_index("game_id")["prediction_time_utc"]
+    p["made_utc"] = p.game_id.map(t).dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    p["src"] = src
     p.sort_values(["game_id", "model_id"]).to_csv(out, index=False)
 
 
