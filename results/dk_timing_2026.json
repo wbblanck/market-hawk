@@ -1,0 +1,169 @@
+{
+ "files": 56,
+ "books": [
+  "ballybet",
+  "bet365",
+  "betmgm",
+  "betonline",
+  "betrivers",
+  "bovada",
+  "caesars",
+  "circa",
+  "draftkings",
+  "fanatics",
+  "fanduel",
+  "fliff",
+  "hardrock",
+  "novig",
+  "parx",
+  "pinnacle",
+  "polymarket",
+  "prophetx",
+  "sxbet",
+  "thescore_bet"
+ ],
+ "weeks": {
+  "1": {
+   "games": 16,
+   "spread": 0,
+   "total": 0,
+   "captures_tue_to_tue_noon": []
+  },
+  "2": {
+   "games": 16,
+   "spread": 0,
+   "total": 0,
+   "captures_tue_to_tue_noon": []
+  },
+  "3": {
+   "games": 16,
+   "spread": 0,
+   "total": 0,
+   "captures_tue_to_tue_noon": []
+  },
+  "4": {
+   "games": 16,
+   "spread": 0,
+   "total": 0,
+   "captures_tue_to_tue_noon": []
+  },
+  "5": {
+   "games": 15,
+   "spread": 0,
+   "total": 0,
+   "captures_tue_to_tue_noon": []
+  },
+  "6": {
+   "games": 14,
+   "spread": 0,
+   "total": 0,
+   "captures_tue_to_tue_noon": []
+  },
+  "7": {
+   "games": 14,
+   "spread": 0,
+   "total": 0,
+   "captures_tue_to_tue_noon": []
+  },
+  "8": {
+   "games": 14,
+   "spread": 0,
+   "total": 0,
+   "captures_tue_to_tue_noon": []
+  },
+  "9": {
+   "games": 15,
+   "spread": 0,
+   "total": 0,
+   "captures_tue_to_tue_noon": []
+  },
+  "10": {
+   "games": 14,
+   "spread": 0,
+   "total": 0,
+   "captures_tue_to_tue_noon": []
+  },
+  "11": {
+   "games": 13,
+   "spread": 0,
+   "total": 0,
+   "captures_tue_to_tue_noon": []
+  },
+  "12": {
+   "games": 16,
+   "spread": 16,
+   "total": 16,
+   "captures_tue_to_tue_noon": [
+    "Mon Nov 23 19:00",
+    "Sat Nov 21 00:00",
+    "Sat Nov 21 15:00",
+    "Sun Nov 22 15:00"
+   ]
+  },
+  "13": {
+   "games": 14,
+   "spread": 14,
+   "total": 14,
+   "captures_tue_to_tue_noon": [
+    "Fri Nov 27 14:00",
+    "Sat Nov 28 17:00",
+    "Sun Nov 29 12:00",
+    "Sun Nov 29 15:00",
+    "Sun Nov 29 16:00",
+    "Sun Nov 29 19:00",
+    "Thu Nov 26 12:00",
+    "Thu Nov 26 16:00",
+    "Thu Nov 26 18:00",
+    "Thu Nov 26 19:00",
+    "Tue Nov 24 19:00",
+    "Wed Nov 25 19:00"
+   ]
+  },
+  "14": {
+   "games": 15,
+   "spread": 15,
+   "total": 15,
+   "captures_tue_to_tue_noon": [
+    "Fri Dec 04 03:00",
+    "Mon Dec 07 19:00",
+    "Sat Dec 05 17:00",
+    "Sun Dec 06 12:00",
+    "Sun Dec 06 15:00",
+    "Sun Dec 06 19:00",
+    "Thu Dec 03 19:00",
+    "Wed Dec 02 08:00"
+   ]
+  },
+  "15": {
+   "games": 16,
+   "spread": 16,
+   "total": 16,
+   "captures_tue_to_tue_noon": [
+    "Fri Dec 11 02:00",
+    "Mon Dec 14 19:00",
+    "Sun Dec 13 00:00",
+    "Sun Dec 13 12:00",
+    "Sun Dec 13 15:00",
+    "Sun Dec 13 19:00",
+    "Sun Dec 13 23:00",
+    "Thu Dec 10 19:00",
+    "Tue Dec 08 20:00"
+   ]
+  },
+  "16": {
+   "games": 16,
+   "spread": 16,
+   "total": 16,
+   "captures_tue_to_tue_noon": [
+    "Mon Dec 21 19:00",
+    "Sat Dec 19 14:00",
+    "Sun Dec 20 12:00",
+    "Sun Dec 20 15:00",
+    "Sun Dec 20 19:00",
+    "Thu Dec 17 14:00",
+    "Thu Dec 17 19:00",
+    "Wed Dec 16 02:00"
+   ]
+  }
+ }
+}
