@@ -1,0 +1,275 @@
+{
+ "games_in_schedule": 240,
+ "games_with_history": 240,
+ "no_history": [],
+ "spread": {
+  "posted_by_tue_noon": 231,
+  "offered_at_tue_noon": 230,
+  "by_week": {
+   "1": [
+    16,
+    16
+   ],
+   "2": [
+    14,
+    16
+   ],
+   "3": [
+    14,
+    16
+   ],
+   "4": [
+    16,
+    16
+   ],
+   "5": [
+    15,
+    15
+   ],
+   "6": [
+    14,
+    14
+   ],
+   "7": [
+    13,
+    14
+   ],
+   "8": [
+    14,
+    14
+   ],
+   "9": [
+    15,
+    15
+   ],
+   "10": [
+    13,
+    14
+   ],
+   "11": [
+    13,
+    13
+   ],
+   "12": [
+    16,
+    16
+   ],
+   "13": [
+    14,
+    14
+   ],
+   "14": [
+    14,
+    15
+   ],
+   "15": [
+    16,
+    16
+   ],
+   "16": [
+    14,
+    16
+   ]
+  },
+  "late": [
+   {
+    "game_id": "2026_02_JAX_DEN",
+    "week": 2,
+    "first_posted_et": "Tue Sep 15 13:49",
+    "kickoff_et": "Sun Sep 20 16:05",
+    "hours_after_tuesday_noon": 1.8
+   },
+   {
+    "game_id": "2026_02_IND_KC",
+    "week": 2,
+    "first_posted_et": "Tue Sep 15 13:49",
+    "kickoff_et": "Sun Sep 20 20:20",
+    "hours_after_tuesday_noon": 1.8
+   },
+   {
+    "game_id": "2026_03_TEN_NYG",
+    "week": 3,
+    "first_posted_et": "Tue Sep 22 17:14",
+    "kickoff_et": "Sun Sep 27 13:00",
+    "hours_after_tuesday_noon": 5.2
+   },
+   {
+    "game_id": "2026_03_LA_DEN",
+    "week": 3,
+    "first_posted_et": "Tue Sep 22 17:17",
+    "kickoff_et": "Sun Sep 27 20:20",
+    "hours_after_tuesday_noon": 5.3
+   },
+   {
+    "game_id": "2026_07_SF_ATL",
+    "week": 7,
+    "first_posted_et": "Tue Oct 20 15:08",
+    "kickoff_et": "Sun Oct 25 13:00",
+    "hours_after_tuesday_noon": 3.1
+   },
+   {
+    "game_id": "2026_10_MIN_GB",
+    "week": 10,
+    "first_posted_et": "Tue Nov 10 12:39",
+    "kickoff_et": "Sun Nov 15 13:00",
+    "hours_after_tuesday_noon": 0.7
+   },
+   {
+    "game_id": "2026_14_NYG_SEA",
+    "week": 14,
+    "first_posted_et": "Tue Dec 08 15:18",
+    "kickoff_et": "Sun Dec 13 16:25",
+    "hours_after_tuesday_noon": 3.3
+   },
+   {
+    "game_id": "2026_16_NE_NYJ",
+    "week": 16,
+    "first_posted_et": "Tue Dec 22 13:49",
+    "kickoff_et": "Sun Dec 27 13:00",
+    "hours_after_tuesday_noon": 1.8
+   },
+   {
+    "game_id": "2026_16_SF_KC",
+    "week": 16,
+    "first_posted_et": "Tue Dec 22 13:49",
+    "kickoff_et": "Sun Dec 27 16:25",
+    "hours_after_tuesday_noon": 1.8
+   }
+  ]
+ },
+ "total": {
+  "posted_by_tue_noon": 231,
+  "offered_at_tue_noon": 230,
+  "by_week": {
+   "1": [
+    16,
+    16
+   ],
+   "2": [
+    14,
+    16
+   ],
+   "3": [
+    14,
+    16
+   ],
+   "4": [
+    16,
+    16
+   ],
+   "5": [
+    15,
+    15
+   ],
+   "6": [
+    14,
+    14
+   ],
+   "7": [
+    13,
+    14
+   ],
+   "8": [
+    14,
+    14
+   ],
+   "9": [
+    15,
+    15
+   ],
+   "10": [
+    13,
+    14
+   ],
+   "11": [
+    13,
+    13
+   ],
+   "12": [
+    16,
+    16
+   ],
+   "13": [
+    14,
+    14
+   ],
+   "14": [
+    14,
+    15
+   ],
+   "15": [
+    16,
+    16
+   ],
+   "16": [
+    14,
+    16
+   ]
+  },
+  "late": [
+   {
+    "game_id": "2026_02_JAX_DEN",
+    "week": 2,
+    "first_posted_et": "Tue Sep 15 13:49",
+    "kickoff_et": "Sun Sep 20 16:05",
+    "hours_after_tuesday_noon": 1.8
+   },
+   {
+    "game_id": "2026_02_IND_KC",
+    "week": 2,
+    "first_posted_et": "Tue Sep 15 13:49",
+    "kickoff_et": "Sun Sep 20 20:20",
+    "hours_after_tuesday_noon": 1.8
+   },
+   {
+    "game_id": "2026_03_TEN_NYG",
+    "week": 3,
+    "first_posted_et": "Tue Sep 22 17:14",
+    "kickoff_et": "Sun Sep 27 13:00",
+    "hours_after_tuesday_noon": 5.2
+   },
+   {
+    "game_id": "2026_03_LA_DEN",
+    "week": 3,
+    "first_posted_et": "Tue Sep 22 17:17",
+    "kickoff_et": "Sun Sep 27 20:20",
+    "hours_after_tuesday_noon": 5.3
+   },
+   {
+    "game_id": "2026_07_SF_ATL",
+    "week": 7,
+    "first_posted_et": "Tue Oct 20 15:08",
+    "kickoff_et": "Sun Oct 25 13:00",
+    "hours_after_tuesday_noon": 3.1
+   },
+   {
+    "game_id": "2026_10_MIN_GB",
+    "week": 10,
+    "first_posted_et": "Tue Nov 10 12:39",
+    "kickoff_et": "Sun Nov 15 13:00",
+    "hours_after_tuesday_noon": 0.7
+   },
+   {
+    "game_id": "2026_14_NYG_SEA",
+    "week": 14,
+    "first_posted_et": "Tue Dec 08 15:18",
+    "kickoff_et": "Sun Dec 13 16:25",
+    "hours_after_tuesday_noon": 3.3
+   },
+   {
+    "game_id": "2026_16_NE_NYJ",
+    "week": 16,
+    "first_posted_et": "Tue Dec 22 13:49",
+    "kickoff_et": "Sun Dec 27 13:00",
+    "hours_after_tuesday_noon": 1.8
+   },
+   {
+    "game_id": "2026_16_SF_KC",
+    "week": 16,
+    "first_posted_et": "Tue Dec 22 13:49",
+    "kickoff_et": "Sun Dec 27 16:25",
+    "hours_after_tuesday_noon": 1.8
+   }
+  ]
+ }
+}
