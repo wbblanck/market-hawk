@@ -29,6 +29,16 @@ from nfl_market.markets.ticks import close_at, main_line_at, open_time, orient
 TARGET = {"spread": "pred_margin", "total": "pred_total"}
 
 
+def wed_noon_between(start, end) -> bool:
+    if pd.isna(start) or pd.isna(end) or end <= start:
+        return False
+    t = start.tz_convert("America/New_York")
+    w = t.normalize() + pd.Timedelta(days=(2 - t.weekday()) % 7, hours=12)
+    if w <= t:
+        w += pd.Timedelta(days=7)
+    return bool(w <= end)
+
+
 def lines(raw: pd.DataFrame, games: pd.DataFrame, flag: bool) -> pd.DataFrame:
     rows = []
     g = games.set_index("game_id")
@@ -65,6 +75,7 @@ def main() -> int:
     ap.add_argument("--ticks", required=True)
     ap.add_argument("--preds", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--name", default="open_grade_2026")
     a = ap.parse_args()
     raw = ol.load_ticks(a.ticks)
     raw = raw[~is_holdout(raw["game_id"])]
@@ -89,7 +100,9 @@ def main() -> int:
                    "median_open_hrs_before_ko": float(((d.kickoff - d[f"{mk}_open_utc"]).dt.total_seconds() / 3600).median()),
                    "median_pred_hrs_before_ko": float(d.hrs_pred_before_ko.median()),
                    "open_equals_close_pct": float(100 * (d[f"{mk}_open"] == d[f"{mk}_close"]).mean()),
-                   "mean_abs_open_to_close_move": float((d[f"{mk}_open"] - d[f"{mk}_close"]).abs().mean())}
+                   "mean_abs_open_to_close_move": float((d[f"{mk}_open"] - d[f"{mk}_close"]).abs().mean()),
+                   # a Wednesday noon ET in (open, prediction] means results were added that the open did not yet have
+                   "wed_noon_between_open_and_prediction": int(sum(wed_noon_between(o, t) for o, t in zip(d[f"{mk}_open_utc"], d.made_utc)))}
     print("checks", json.dumps(chk, default=float))
     out = []
     for m, x in p.groupby("model_id"):
@@ -112,7 +125,7 @@ def main() -> int:
     res = {"checks": chk, "games": int(len(d)), "weeks": sorted(map(int, d.week.unique())), "rows": out,
            "orientation": info}
     Path(a.out).mkdir(parents=True, exist_ok=True)
-    (Path(a.out) / "open_grade_2026.json").write_text(json.dumps(res, default=float, indent=1))
+    (Path(a.out) / f"{a.name}.json").write_text(json.dumps(res, default=float, indent=1))
     t = pd.DataFrame(out)
     t["open_pct"] = 100 * t.open_W / (t.open_W + t.open_L)
     print(t.drop(columns="by_week_open").sort_values(["market", "open_pct"], ascending=[True, False]).round(1).to_string())

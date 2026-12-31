@@ -99,7 +99,7 @@ jobs:
           python scripts/experiments/open_lines_tabpfn.py --ticks $T
           rm -rf out dec
       - name: Grade every model on Pinnacle opening lines (aggregates only; results to market-data)
-        if: env.TASK == 'grade-open'
+        if: env.TASK == 'grade-open' || env.TASK == 'grade-6d'
         run: |
           set +e; python scripts/backfill_oddspapi.py --out out/oddspapi; rc=$?; set -e
           T=out/oddspapi/pinnacle_ticks_2026.jsonl.gz
@@ -110,7 +110,9 @@ jobs:
               -out $T -pass env:CAPTURE_PASSPHRASE
           fi
           mkdir -p store/results
-          python scripts/experiments/open_grade_2026.py --ticks $T --preds docs/results/experiments/open_grade_2026_preds.csv --out store/results
+          if [ "$TASK" = "grade-6d" ]; then NAME=open_grade_6d_2026; PREDS=docs/results/experiments/open_capable_2026_preds.csv
+          else NAME=open_grade_2026; PREDS=docs/results/experiments/open_grade_2026_preds.csv; fi
+          python scripts/experiments/open_grade_2026.py --ticks $T --preds $PREDS --out store/results --name $NAME
           rm -rf out dec
       - name: Line shopping across US books (preregistration_line_shop.md; prints aggregates, stores nothing)
         if: env.TASK == 'shop'
@@ -122,7 +124,7 @@ jobs:
         if: env.TASK == 'exchanges'
         run: python scripts/experiments/exchange_shop.py
       - name: Commit to market-data
-        if: always() && contains(fromJSON('["backfill","score","predict","all","grade-open"]'), env.TASK)
+        if: always() && contains(fromJSON('["backfill","score","predict","all","grade-open","grade-6d"]'), env.TASK)
         run: |
           rm -rf out dec
           cd store
