@@ -145,6 +145,7 @@ jobs:
           python scripts/experiments/open_grade_2026.py --ticks dec/ticks.jsonl.gz --at tuesday --preds $E/open_capable_2026_preds.csv --out store/results --name grade_tue_strict_2026
           [ -f $E/open_tuesday_2026_preds.csv ] && python scripts/experiments/open_grade_2026.py --ticks dec/ticks.jsonl.gz --at tuesday --preds $E/open_tuesday_2026_preds.csv --out store/results --name grade_tue_full_2026 || true
           [ -f $E/c5_weights_tue_2026_preds.csv ] && python scripts/experiments/open_grade_2026.py --ticks dec/ticks.jsonl.gz --at tuesday --preds $E/c5_weights_tue_2026_preds.csv --out store/results --name grade_tue_c5_weights_2026 || true
+          [ -f $E/dd_close_2026_preds.csv ] && python scripts/experiments/open_grade_2026.py --ticks dec/ticks.jsonl.gz --preds $E/dd_close_2026_preds.csv --out store/results --name grade_close_dd_2026 || true
           rm -rf dec
       - name: Line shopping across US books (preregistration_line_shop.md; prints aggregates, stores nothing)
         if: env.TASK == 'shop'
