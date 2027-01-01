@@ -25,11 +25,11 @@ g["prediction_time_utc"] = g.kickoff_utc - pd.Timedelta(hours=24)
 new = g.season == 2026
 g.loc[new, "prediction_time_utc"] = g.game_id[new].map(made)
 
-# weather members for weeks 14-15 from the saved day-ahead forecasts (weeks 1-13 already in dd_wx_2026.parquet)
-w = WX15[WX15.game_id.str[5:7].isin(["14", "15"])]
+# weather members for weeks 14-16 from the saved day-ahead forecasts (weeks 1-13 already in dd_wx_2026.parquet)
+w = WX15[WX15.game_id.str[5:7].isin(["14", "15", "16"])]
 fc = pd.DataFrame(dict(game_id=w.game_id, outdoor=w.wx_outdoor.astype(bool), fc_wind_mph=w.wx_wind, fc_temp_f=40 - w.wx_cold,
                        fc_precip_mm=w.wx_precip * 5.0))
-f2 = P / "dd_wx_2026_wk14_15.parquet"
+f2 = P / "dd_wx_2026_wk14_16.parquet"
 if not f2.exists():
     by_id, out = g.set_index("game_id", drop=False), []
     for o in dd.week_origins(g, dd.season_folds(g, [2026])[0]):

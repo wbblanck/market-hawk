@@ -60,16 +60,20 @@ def fetch(stadium: str, kickoff: pd.Timestamp, n: int, cache: Path) -> pd.DataFr
         url = (f"{API}?latitude={lat}&longitude={lon}&hourly={','.join(f'{v}_previous_day{n}' for v in VARS)}"
                f"&wind_speed_unit=mph&temperature_unit=fahrenheit&precipitation_unit=mm&timezone=UTC&models=jma_gsm"
                f"&start_date={days[0]:%Y-%m-%d}&end_date={days[1]:%Y-%m-%d}")
-        for attempt in range(3):
+        for attempt in range(8):
             try:
                 with urllib.request.urlopen(url, timeout=60) as r:  # noqa: S310 (fixed https host)
                     f.write_bytes(r.read())
                 break
             except urllib.error.HTTPError as e:
                 body = e.read()[:200]
-                if e.code != 429 or b"Daily" in body or attempt == 2:   # a used-up daily quota: stop, do not retry
+                if e.code != 429 or b"Daily" in body or attempt == 7:   # a used-up daily quota: stop, do not retry
                     raise SystemExit(f"forecast request failed: {e.code} {body!r}") from e
-                time.sleep(65)
+                time.sleep(65 + 30 * attempt)   # busy service: back off, longer each time
+            except (urllib.error.URLError, ConnectionError, TimeoutError):   # dropped connection, not a refusal
+                if attempt == 7:
+                    raise
+                time.sleep(15 * (attempt + 1))
         time.sleep(0.5)
     h = pd.DataFrame(json.loads(f.read_text())["hourly"])
     h["time"] = pd.to_datetime(h["time"], utc=True)
