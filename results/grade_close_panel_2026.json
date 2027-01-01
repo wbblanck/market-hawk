@@ -804,12 +804,12 @@
   {
    "model": "t_dd15",
    "market": "spread",
-   "open_W": 114,
-   "open_L": 101,
+   "open_W": 121,
+   "open_L": 110,
    "open_P": 8,
-   "close_W": 103,
-   "close_L": 112,
-   "close_P": 8,
+   "close_W": 108,
+   "close_L": 121,
+   "close_P": 10,
    "by_week_open": {
     "1": [
      9,
@@ -870,17 +870,21 @@
     "15": [
      7,
      8
+    ],
+    "16": [
+     7,
+     9
     ]
    }
   },
   {
    "model": "t_dd15",
    "market": "total",
-   "open_W": 103,
-   "open_L": 114,
-   "open_P": 6,
-   "close_W": 97,
-   "close_L": 122,
+   "open_W": 109,
+   "open_L": 123,
+   "open_P": 7,
+   "close_W": 104,
+   "close_L": 131,
    "close_P": 4,
    "by_week_open": {
     "1": [
@@ -942,18 +946,22 @@
     "15": [
      6,
      9
+    ],
+    "16": [
+     6,
+     9
     ]
    }
   },
   {
    "model": "t_dd_wx",
    "market": "spread",
-   "open_W": 114,
-   "open_L": 101,
+   "open_W": 121,
+   "open_L": 110,
    "open_P": 8,
-   "close_W": 103,
-   "close_L": 112,
-   "close_P": 8,
+   "close_W": 108,
+   "close_L": 121,
+   "close_P": 10,
    "by_week_open": {
     "1": [
      9,
@@ -1014,17 +1022,21 @@
     "15": [
      7,
      8
+    ],
+    "16": [
+     7,
+     9
     ]
    }
   },
   {
    "model": "t_dd_wx",
    "market": "total",
-   "open_W": 105,
-   "open_L": 112,
-   "open_P": 6,
-   "close_W": 100,
-   "close_L": 119,
+   "open_W": 110,
+   "open_L": 122,
+   "open_P": 7,
+   "close_W": 107,
+   "close_L": 128,
    "close_P": 4,
    "by_week_open": {
     "1": [
@@ -1086,18 +1098,22 @@
     "15": [
      8,
      7
+    ],
+    "16": [
+     5,
+     10
     ]
    }
   },
   {
    "model": "t_weather_score",
    "market": "spread",
-   "open_W": 114,
-   "open_L": 101,
+   "open_W": 121,
+   "open_L": 110,
    "open_P": 8,
-   "close_W": 103,
-   "close_L": 112,
-   "close_P": 8,
+   "close_W": 108,
+   "close_L": 121,
+   "close_P": 10,
    "by_week_open": {
     "1": [
      9,
@@ -1158,17 +1174,21 @@
     "15": [
      7,
      8
+    ],
+    "16": [
+     7,
+     9
     ]
    }
   },
   {
    "model": "t_weather_score",
    "market": "total",
-   "open_W": 124,
-   "open_L": 93,
-   "open_P": 6,
-   "close_W": 119,
-   "close_L": 100,
+   "open_W": 130,
+   "open_L": 102,
+   "open_P": 7,
+   "close_W": 126,
+   "close_L": 109,
    "close_P": 4,
    "by_week_open": {
     "1": [
@@ -1230,18 +1250,22 @@
     "15": [
      7,
      8
+    ],
+    "16": [
+     6,
+     9
     ]
    }
   },
   {
    "model": "t_wind_rule",
    "market": "spread",
-   "open_W": 114,
-   "open_L": 101,
+   "open_W": 121,
+   "open_L": 110,
    "open_P": 8,
-   "close_W": 103,
-   "close_L": 112,
-   "close_P": 8,
+   "close_W": 108,
+   "close_L": 121,
+   "close_P": 10,
    "by_week_open": {
     "1": [
      9,
@@ -1302,17 +1326,21 @@
     "15": [
      7,
      8
+    ],
+    "16": [
+     7,
+     9
     ]
    }
   },
   {
    "model": "t_wind_rule",
    "market": "total",
-   "open_W": 107,
-   "open_L": 110,
-   "open_P": 6,
-   "close_W": 103,
-   "close_L": 116,
+   "open_W": 114,
+   "open_L": 118,
+   "open_P": 7,
+   "close_W": 111,
+   "close_L": 124,
    "close_P": 4,
    "by_week_open": {
     "1": [
@@ -1374,6 +1402,10 @@
     "15": [
      6,
      9
+    ],
+    "16": [
+     7,
+     8
     ]
    }
   }
