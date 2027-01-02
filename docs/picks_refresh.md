@@ -1,7 +1,7 @@
 # Picks page refresh and results recipe
 
 This is the one copy of the recipe. The scheduled tasks ("Market Hawk picks refresh" Sunday and Wednesday 8:13 AM ET,
-"Market Hawk picks results" nightly) only point here, so change the steps in this file, not in the task prompts.
+"Market Hawk picks results" nightly, "Market Hawk Tuesday number" Tuesday 12:04 PM ET) only point here, so change the steps in this file, not in the task prompts.
 
 Page: https://claude.ai/artifact/298mncXyhMLqFqaSDysdxM (always republish to this URL, never create a new artifact).
 Ledger files live in `/mnt/project-files/market-hawk/picks/` (slates in the folder, shadow ledger in `shadow/`).
@@ -96,10 +96,31 @@ Grades finished games on the live page without a refit and without odds.
 
 Summary: which games newly finished, how the paper bets settled, the running record, and the page link.
 
+## C. Tuesday number (Tuesday, noon ET)
+
+Paper-tracks `xgb_v3_deep` (the deeper-trees XGBoost) on the lines up Tuesday at noon (Will, Jan 2, 2027). It saves over/under and
+spread picks, and never touches the picks page, the slates or the paper bets. The save must happen between 12:00 and 6:00 PM ET.
+
+1. `pip install -e ".[dev,models]"`.
+2. `python -c "import sys; sys.path.insert(0,'src'); from nfl_market.data.games import download_games; download_games(refresh=True)"`,
+   then the Open-Meteo part of step 5 of Section A (not NFLWeather) into `/tmp/weather`. Name any stadium that fails.
+3. `python scripts/tuesday_track.py save --weather-dir /tmp/weather`. It refreshes the nflverse files, reads the DraftKings lines from
+   ESPN and writes `/mnt/project-files/market-hawk/picks/tuesday/tuesday_<date>.json`. A saved week is never changed or backfilled.
+   - `last week's results are not all in yet`: wait and run it again, up to 5:30 PM ET. If they are still missing then, add
+     `--allow-missing` and name the games in the summary.
+   - If ESPN cannot be reached, fetch the scoreboard as in step 3 of Section A (with `&week=N&seasontype=2`) and pass `--espn <file>`.
+   - `no games in the next 7 days`: reply "No NFL games this week" and stop.
+4. `python scripts/tuesday_track.py report --no-refresh` prints the running record.
+
+Summary: this week's over/under and spread picks with their lines in a short table, the running record on both markets (and the same
+picks on the closing line), and any game without a line or a forecast. The page's Model race tab shows the tracker from the next
+refresh or results run on.
+
 ## Where things are
 
 - Model, pricing and tracker code: `scripts/price_slate.py`, `scripts/shadow_track.py`, `scripts/build_picks_page.py`,
   `scripts/picks_results.py`, `scripts/shadow_results.py`, `scripts/update_results.py`.
+- Tuesday tracker: `scripts/tuesday_track.py` (Section C), ledger in `picks/tuesday/`.
 - Out-of-fold cache: `scripts/oof_cache.py` (key = model code, 2015-2024 data rows, library versions; a changed input
   makes a new file, so a stale cache cannot be reused).
 - Best-price line: `src/nfl_market/markets/best_price.py` (fees and how offers are compared), `scripts/fetch_page_prices.py`.
