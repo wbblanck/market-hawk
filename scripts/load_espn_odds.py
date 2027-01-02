@@ -21,6 +21,7 @@ j = json.load(open(sys.argv[1]))
 games = pd.read_csv(ROOT / "data" / "raw" / "nflverse_games.csv")
 fix = {"LAR": "LA", "WSH": "WAS"}
 now = pd.Timestamp.now(tz="UTC")
+SEASON = now.year if now.month >= 3 else now.year - 1
 rows = []
 def side(o, market, s):
     """(line text, American odds) of one side, or None while DraftKings shows it as OFF or leaves it out."""
@@ -34,7 +35,7 @@ for e in j["events"]:
         continue
     c = e["competitions"][0]
     t = {x["homeAway"]: fix.get(x["team"]["abbreviation"], x["team"]["abbreviation"]) for x in c["competitors"]}
-    gm = games[(games.home_team == t["home"]) & (games.away_team == t["away"]) & (games.season == 2026)]
+    gm = games[(games.home_team == t["home"]) & (games.away_team == t["away"]) & (games.season == SEASON)]
     if len(gm) != 1:
         print("no game", t); continue
     g = gm.iloc[0]
@@ -47,7 +48,7 @@ for e in j["events"]:
         print(f"LEFT OUT {g.game_id}: DraftKings {off} is off the board"); continue
     def add(market, sel, line, odds):
         sid = hashlib.sha1(f"{g.game_id}|{market}|{sel}|{line}|{now}".encode()).hexdigest()[:20]
-        rows.append(dict(snapshot_id=sid, event_id=g.game_id, season=2026, week=int(g.week), kickoff_utc=ko,
+        rows.append(dict(snapshot_id=sid, event_id=g.game_id, season=SEASON, week=int(g.week), kickoff_utc=ko,
                          captured_at_utc=now, book="draftkings", market=market, selection=sel, line=line,
                          odds_american=odds, is_live=False, source="espn_scoreboard"))
     for s, (line, price) in zip(("home", "away"), ps):

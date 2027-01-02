@@ -270,8 +270,9 @@ def _shadow_table(rows: list[dict], season: tuple[pd.DataFrame, int] | None = No
     return f'<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
 
 
-def race_html(rows: list[dict], stamp: str = "", season: tuple[pd.DataFrame, int] | None = None) -> str:
-    """``season`` = (scorecard_live.live_scorecard result): the table then shows each model's whole 2026 record through the last finished week."""
+def race_html(rows: list[dict], stamp: str = "", season: tuple[pd.DataFrame, int] | None = None, tuesday: str = "") -> str:
+    """``tuesday`` = the Tuesday tracker's section (``tuesday_track.section``), shown above the shadow table.
+    ``season`` = (scorecard_live.live_scorecard result): the table then shows each model's whole 2026 record through the last finished week."""
     n_final = sum(r["final"] for r in rows)
     intro = (
         '<h2>Model race</h2>'
@@ -315,7 +316,7 @@ def race_html(rows: list[dict], stamp: str = "", season: tuple[pd.DataFrame, int
               'not numbers saved before kickoff, and their live test starts with the first games saved after that.</p>'
               f'{_shadow_table(rows, season)}</details>')
     foot = f'<p class="fine">{html.escape(stamp)} Final scores from nflverse. Paper bets only.</p>' if stamp else ""
-    return f'{RACE_START}<section class="race">{intro}{panels}{base}{games}{shadow}{foot}</section>{RACE_END}'
+    return f'{RACE_START}<section class="race">{intro}{panels}{base}{games}{tuesday}{shadow}{foot}</section>{RACE_END}'
 
 
 def race_for(picks_dir: str, shadow_dir: str, stamp: str, scores: pd.DataFrame | None = None) -> str:
@@ -323,7 +324,19 @@ def race_for(picks_dir: str, shadow_dir: str, stamp: str, scores: pd.DataFrame |
         from nfl_market.data.games import download_games
 
         scores = pd.read_csv(download_games(refresh=False))
-    return race_html(load_rows(picks_dir, shadow_dir, scores) if Path(shadow_dir).is_dir() else [], stamp, season_record(shadow_dir, scores))
+    return race_html(load_rows(picks_dir, shadow_dir, scores) if Path(shadow_dir).is_dir() else [], stamp, season_record(shadow_dir, scores),
+                     tuesday_section(picks_dir, scores))
+
+
+def tuesday_section(picks_dir: str | Path, scores: pd.DataFrame) -> str:
+    """The Tuesday tracker's part of the tab, or "" when it cannot be built."""
+    try:
+        import tuesday_track
+
+        return tuesday_track.section(Path(picks_dir) / "tuesday", scores)
+    except Exception as exc:  # noqa: BLE001  never block the tab
+        print(f"Tuesday tracker skipped: {exc!r}")
+        return ""
 
 
 def season_record(shadow_dir: str | Path, scores: pd.DataFrame):
